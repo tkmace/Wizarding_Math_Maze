@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawCreature } from '../engine/creatureSprite.js'
-import { duelIsTimed } from '../game/encounters.js'
+import { duelIsTimed, sneakOffer } from '../game/encounters.js'
 import { C, sans, serif, btn } from './theme.js'
 import SpellDuel from './SpellDuel.jsx'
 import RuneCatch from './RuneCatch.jsx'
@@ -8,9 +8,20 @@ import RuneCatch from './RuneCatch.jsx'
 /**
  * Frames a wandering encounter: who has turned up, then the game itself.
  *
- * "Sneak past" is deliberate. An encounter interrupts without being asked for,
- * so there has to be a way out that isn't a loss — a child who doesn't fancy it
- * right now should be able to decline rather than be made to play.
+ * There are always three ways out, and the middle one is the only one that
+ * costs anything:
+ *
+ *   Play it      — the encounter proper.
+ *   Slip past    — free at novice and free in the Invisibility Cloak, a few
+ *                  runes otherwise. Forfeits the reward and carries on.
+ *   Back away    — always free, always offered. She goes back the square she
+ *                  came from and the creature holds this one for a few steps.
+ *
+ * The last one is not negotiable. An encounter interrupts without being asked
+ * for, so there has to be a way out that is not a loss and not a purchase: a
+ * child who does not fancy it right now must be able to decline, whatever is
+ * in her pocket. The price on "slip past" is a price on CONVENIENCE — on going
+ * forward rather than back — and never a toll on being allowed to say no.
  */
 export default function Encounter({ kind, creature, ops, diff, profile, form, appearance, onDone }) {
   const [phase, setPhase] = useState('intro')
@@ -19,6 +30,7 @@ export default function Encounter({ kind, creature, ops, diff, profile, form, ap
   // introduces every encounter is also the one that announces it, and there is
   // no separate moment to miss.
   const timed = kind === 'duel' && duelIsTimed(diff, profile, ops)
+  const slip = sneakOffer(diff, profile, ops)
 
   if (phase === 'intro') {
     return (
@@ -55,9 +67,30 @@ export default function Encounter({ kind, creature, ops, diff, profile, form, ap
             style={btn('gold', { width: '100%', fontSize: 17, minHeight: 54 })}>
             {kind === 'duel' ? 'Raise your wand! ⚡' : 'Catch the runes! 🔮'}
           </button>
-          <button className="bh" onClick={() => onDone({ outcome: 'fled', earned: 0, answers: [] })}
-            style={btn('ghost', { width: '100%', marginTop: 9, fontSize: 13 })}>
-            Sneak past
+          <button className="bh" disabled={!slip.can}
+            onClick={() => slip.can && onDone({ outcome: 'fled', earned: 0, answers: [], cost: slip.cost })}
+            style={btn('ghost', {
+              width: '100%', marginTop: 9, fontSize: 13,
+              opacity: slip.can ? 1 : 0.45, cursor: slip.can ? 'pointer' : 'default',
+            })}>
+            {slip.cloaked
+              ? 'Slip past, unseen 🧥'
+              : slip.free
+                ? 'Slip past'
+                : `Slip past  🔮${slip.cost}`}
+          </button>
+          {/* Why it costs, said once on the card rather than in a tip nobody
+              reads. Only when there is something to explain. */}
+          {!slip.free && (
+            <div style={{ color: C.faint, fontSize: 11.5, marginTop: 5 }}>
+              {slip.can
+                ? 'It is watching closely at this level.'
+                : `${slip.short} more rune${slip.short === 1 ? '' : 's'} to slip by`}
+            </div>
+          )}
+          <button className="bh" onClick={() => onDone({ outcome: 'backed', earned: 0, answers: [] })}
+            style={btn('ghost', { width: '100%', marginTop: 7, fontSize: 13 })}>
+            Back away ↩
           </button>
         </div>
       </div>

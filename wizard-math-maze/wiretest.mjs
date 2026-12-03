@@ -172,6 +172,7 @@ const solve = t => {
 // the exit, which is a thing no amount of extra iterations fixes.
 const rand = rng()
 let doorsAnswered = 0, rightDelta = 0, ambush = 0, sealed = 0, gate = 0, won = false   // eslint-disable-line prefer-const
+let loud = 0                      // voices on the last step loud enough to have been the gate
 // The creature lands in the corridor and the card follows it ~760ms later
 // (AMBUSH_MS), so the sound belongs to the step BEFORE the card is on screen.
 // Measuring when the card appears finds nothing — movement is blocked by then.
@@ -202,21 +203,38 @@ const stepped = async () => {
   // 85ms this waits for a step. So on a step loud enough to have been the gate,
   // wait for the screen before deciding — rather than reading `lastStep` an
   // iteration later, by which time an ordinary footstep has overwritten it.
+  //
+  // `loud` is the belt to that brace, and it is what makes this reliable rather
+  // than merely usually right. The wait below is a guess about how fast a
+  // machine renders, and on CI it was not enough: the gate made its six voices,
+  // the screen had not arrived 450ms later, the main loop noticed the win on
+  // the NEXT iteration and set `won` without ever setting `gate`, and the suite
+  // reported "0 voices on the last step" for a gate that had been perfectly
+  // audible. Remembering the last loud step means the attribution no longer
+  // depends on the timeout being long enough — the timeout only decides how
+  // soon we stop walking.
   if (d >= 4) {
-    await page.waitForTimeout(450)
+    loud = d
+    await page.waitForTimeout(900)
     if (await atWin()) { gate = d; won = true; return true }
   }
-  if (await atWin()) { gate = d; won = true; return true }
+  if (await atWin()) { gate = d || loud; won = true; return true }
   if (await page.locator('text=/sealed/').count()) { sealed = Math.max(sealed, d); return false }
   return d > 0
 }
 
 for (let i = 0; i < 700 && !won; i++) {
   if (await clearCoach(page)) continue
-  if (won || await atWin()) { won = true; break }
+  if (won || await atWin()) { if (!gate) gate = loud; won = true; break }
   if (await atCreature()) {
     ambush = Math.max(ambush, lastStep)
-    await page.locator('button', { hasText: 'Sneak past' }).click()
+    // Leave, whichever way is open. "Slip past" costs runes above novice and
+    // this wizard may have none, in which case the button is there but
+    // disabled — so fall back to backing away, which is always allowed. See
+    // the three ways out in ui/Encounter.jsx.
+    const slip = page.locator('button', { hasText: 'Slip past' })
+    if (await slip.count() && await slip.first().isEnabled()) await slip.first().click()
+    else await page.locator('button', { hasText: 'Back away' }).click()
     await page.waitForTimeout(260); continue
   }
   if (await atDoor()) {

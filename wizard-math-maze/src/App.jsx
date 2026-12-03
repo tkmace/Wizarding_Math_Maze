@@ -1,10 +1,10 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { genMaze, revealFrom, WALL, PATH, DOOR, END, FACING_DELTA, cellKey } from './game/maze.js'
+import { genMaze, revealFrom, fogDepth, ROOMS_MIN, WALL, PATH, DOOR, END, FACING_DELTA, cellKey } from './game/maze.js'
 import { recordAnswer } from './game/curriculum.js'
 import { roundPts, SENSE } from './game/math.js'
-import { trinketById, buyTrinketState, ownsTrinket } from './game/trinkets.js'
+import { trinketById, buyTrinketState, ownsTrinket, wearList, variantKey, worn } from './game/trinkets.js'
 import { formById, rankFor, pendingRanks, activePerks, buyState, STARTER } from './game/skins.js'
-import { rollEncounter, encounterReward, duelIsTimed } from './game/encounters.js'
+import { encounterAt, holdEncounter, releaseEncounter, encounterReward, duelIsTimed } from './game/encounters.js'
 import { hasNest } from './game/nests.js'
 import { seenTip } from './game/tips.js'
 import * as sfx from './engine/sound.js'
@@ -21,6 +21,7 @@ import GameView from './ui/GameView.jsx'
 import MathDoor from './ui/MathDoor.jsx'
 import Wardrobe from './ui/Wardrobe.jsx'
 import Shop from './ui/Shop.jsx'
+import Daily from './ui/Daily.jsx'
 import WinScreen from './ui/WinScreen.jsx'
 import ParentReport from './ui/ParentReport.jsx'
 import SkinChoice from './ui/SkinChoice.jsx'
@@ -116,6 +117,10 @@ export default function App() {
   // Without this flag, a door bumped inside that window opened BOTH overlays.
   const encPending = useRef(false)
   const encState = useRef({ count: 0, lastAt: -99 })
+  // The square she stepped in from, and the creature standing on the square
+  // she stepped into. Both only matter while an encounter card is up.
+  const cameFrom = useRef(null)
+  const encHere = useRef(null)
   const steps = useRef(0)
   const mazeSeq = useRef(0)
 
@@ -226,10 +231,18 @@ export default function App() {
     setEncounter(null)
     encPending.current = false
     encState.current = { count: 0, lastAt: -99 }
+    cameFrom.current = null
+    encHere.current = null
     steps.current = 0
     sfx.page()
     setScreen('game')
     teach('maze')
+    // The castle opening up, said once per size. Keyed by the size itself, so
+    // each of the three steps gets its own announcement and none of them ever
+    // repeats — `seen` already does exactly this job for every other
+    // first-time explanation.
+    const rooms = (m.grid.length - 1) / 2
+    if (rooms > ROOMS_MIN) teach(`grown${rooms}`)
   }, [ops, diff, profile, perks, teach])
 
   const startGame = useCallback(() => {
@@ -298,8 +311,12 @@ export default function App() {
     }
 
     sfx.step()
+    // Where she came from. Backing away from a creature means going back the
+    // way she came, and by the time the card is on screen the move has already
+    // happened — so it has to be remembered here, not reconstructed later.
+    cameFrom.current = { row: pos.row, col: pos.col, facing }
     setPos({ row: nr, col: nc, facing })
-    revealFrom(maze.seen, maze.grid, nr, nc)
+    revealFrom(maze.seen, maze.grid, nr, nc, fogDepth(profile))
 
     const k = cellKey(nr, nc)
     if (maze.stones?.[k]) {
@@ -320,8 +337,9 @@ export default function App() {
     // Wandering encounters fire on ordinary corridor squares only — never on the
     // exit, and never stacked on top of a door puzzle.
     steps.current += 1
-    const enc = rollEncounter(encState.current, steps.current)
+    const enc = encounterAt(encState.current, steps.current, cellKey(nr, nc))
     if (enc) {
+      encHere.current = { cell: cellKey(nr, nc), enc, back: cameFrom.current }
       // Show it arriving before the pop-up covers the maze, so the interruption
       // has a visible cause. Movement is already blocked by encPending.
       encPending.current = true
@@ -427,7 +445,7 @@ export default function App() {
         grid[cell.row][cell.col] = PATH
         const dq = { ...m.dq }
         delete dq[cellKey(cell.row, cell.col)]
-        revealFrom(m.seen, grid, cell.row, cell.col)
+        revealFrom(m.seen, grid, cell.row, cell.col, fogDepth(profile))
         return { ...m, grid, dq }
       })
       setPos(p => ({ ...p, row: cell.row, col: cell.col }))
@@ -471,10 +489,27 @@ export default function App() {
    * same curriculum path as door answers — the adaptive skill and the fact table
    * should not care where a question was asked.
    */
-  const endEncounter = useCallback(({ outcome, earned, answers }) => {
+  const endEncounter = useCallback(({ outcome, earned, answers, cost = 0 }) => {
     encPending.current = false
     setEncounter(null)
     if (!profile) return
+
+    // Backed away. The creature keeps the square for a few steps and she goes
+    // back where she came from, facing the way she came — no reward, no loss,
+    // and nothing recorded, because nothing was asked and nothing was answered.
+    if (outcome === 'backed') {
+      const here = encHere.current
+      holdEncounter(encState.current, steps.current, here?.cell, here?.enc)
+      if (here?.back) {
+        setPos({ row: here.back.row, col: here.back.col, facing: (here.back.facing + 2) % 4 })
+        sfx.turn()
+      }
+      encHere.current = null
+      return
+    }
+    // Anything else settles it: the corridor is clear from here on.
+    releaseEncounter(encState.current)
+    encHere.current = null
 
     let next = profile
     let fastCount = 0
@@ -488,7 +523,10 @@ export default function App() {
     next = {
       ...next,
       totalPoints: next.totalPoints + reward.points,
-      stones: (next.stones || 0) + reward.stone,
+      // `cost` is what slipping past charged — zero at novice and zero in the
+      // cloak. It is taken here rather than in the card so that the card can
+      // never spend runes it does not end up using.
+      stones: Math.max(0, (next.stones || 0) + reward.stone - Math.max(0, cost)),
       stats: {
         ...next.stats,
         correct: (next.stats?.correct || 0) + (answers || []).filter(a => a.correct).length,
@@ -501,6 +539,8 @@ export default function App() {
     const after = rankFor(next.totalPoints).rank
     commit(next)
     if (after > before) { setNewRank(after); sfx.rankUp() }
+
+    if (outcome === 'fled' && cost > 0) say(`🔮 −${cost}  ·  slipped past`, 1500)
 
     if (reward.points > 0) {
       setRun(r => ({
@@ -546,15 +586,24 @@ export default function App() {
    * Re-priced here rather than trusted from the button, exactly like buying a
    * robe: a stale render must not be able to hand out a free wand.
    */
-  const buyTrinket = useCallback(id => {
+  const buyTrinket = useCallback((id, opts = {}) => {
     const tr = trinketById(id)
-    const b = buyTrinketState(profile, tr)
+    if (!tr) return
+    // Re-priced here rather than trusted from the button, exactly like a robe —
+    // and for a collectible the price depends on WHICH way she bought it, so
+    // that has to come across too. A card that says "surprise me" and a server
+    // that charges the full price is a bug a child would notice and could not
+    // explain.
+    const b = buyTrinketState(profile, tr, !opts.rolled)
     if (!b.can) return
+    // Guard the exact kind, not just the curio: `ownsTrinket(p, 'owl')` is true
+    // once she has any owl, and she is allowed to collect the rest.
+    if (variantKey(id) && (profile.trinkets || []).includes(id)) return
     commit({
       ...profile,
       stones: (profile.stones || 0) - b.cost,
       trinkets: [...(profile.trinkets || []), id],
-      wearing: [...(profile.wearing || []), id],
+      wearing: wearList(profile, id, true),
     })
     sfx.buy()
     syncUp()
@@ -562,9 +611,10 @@ export default function App() {
 
   /** Put one on or take it off. Anything she owns can be worn with anything else. */
   const wearTrinket = useCallback((id, on) => {
-    if (on && !ownsTrinket(profile, id)) return
-    const worn = (profile.wearing || []).filter(x => x !== id)
-    commit({ ...profile, wearing: on ? [...worn, id] : worn })
+    if (on && !(profile.trinkets || []).includes(id) && !ownsTrinket(profile, id)) return
+    // `wearList` takes off anything of the same kind first: two owls share one
+    // perch, and wearing a snowy over a barn drew both in the same place.
+    commit({ ...profile, wearing: wearList(profile, id, on) })
   }, [profile, commit])
 
   /**
@@ -769,6 +819,7 @@ export default function App() {
           onAttune={() => { setAttuneOps(null); setAskedOps(false); go('attune') }}
           onLogout={() => { setProfile(null); setScreen('login') }}
           onWords={openWords}
+          onDaily={worn(profile, 'daily') ? () => go('daily') : null}
         />
       )}
 
@@ -802,6 +853,9 @@ export default function App() {
         <Shop profile={profile} onBuy={buyTrinket} onWear={wearTrinket}
           from={shopFrom.current}
           onClose={() => go(shopFrom.current)} />
+      )}
+      {screen === 'daily' && profile && (
+        <Daily profile={profile} onClose={() => go('hub')} />
       )}
       {screen === 'report' && profile && (
         <ParentReport profile={profile} onClose={() => go('hub')} />

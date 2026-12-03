@@ -1,4 +1,5 @@
 import { nextQuestion } from './curriculum.js'
+import { worn } from './trinkets.js'
 import { gateFraction, roundPts } from './math.js'
 
 export const WALL = 0, PATH = 1, DOOR = 2, START = 3, END = 4
@@ -87,7 +88,61 @@ function farthestFrom(g, r0, c0, cells) {
   return bestD > 0 ? best : null
 }
 
-export function genMaze(ops, dk, profile, perks = {}, rooms = 6) {
+// ─── How big a maze is ────────────────────────────────────────────────────────
+//
+// Camille: "I would like for the size of the maze to slowly progress and get
+// bigger as you go, as you play for longer and as your point total gets higher
+// — with the same amount of gates, but more space between. The exit will still
+// have the same number of points needed to get out."
+//
+// That turns out to be nearly free, because nothing about a maze's CONTENT is
+// expressed in terms of its size. The door count is `6 + random(4)` plus
+// whatever the minimum-path top-up adds, the stone count is `6 + perks.stones`,
+// and the exit gate asks for a SHARE of the points the doors in this maze are
+// actually worth. So widening the grid spreads the same gates over more ground
+// and leaves the gate exactly where it was — which is the whole of what she
+// asked for.
+//
+// It grows on whichever ladder she is further along, not on both: a child who
+// plays in long sessions and a child who plays short sharp ones should both see
+// the castle open up. And it grows SLOWLY. Four steps, the last of them a long
+// way off, because an empty corridor is not a reward — the pleasure is in the
+// place feeling bigger, and that is spent in one step if it all arrives at once.
+
+export const ROOMS_MIN = 6
+export const ROOMS_MAX = 9
+
+/** Hours of play, and lifetime points, at which the maze gains a room. */
+const HOUR_STEPS = [1.5, 4, 9]
+const POINT_STEPS = [1500, 5000, 12000]
+
+const stepsPassed = (value, ladder) => ladder.filter(v => value >= v).length
+
+/**
+ * Rooms across (and down) for this player's next maze: 6 to 9, which is a grid
+ * of 13x13 up to 19x19.
+ */
+export function mazeRooms(profile) {
+  const hours = Math.max(0, profile?.stats?.playMs || 0) / 3600000
+  const points = Math.max(0, profile?.totalPoints || 0)
+  const grown = Math.max(stepsPassed(hours, HOUR_STEPS), stepsPassed(points, POINT_STEPS))
+  return Math.min(ROOMS_MAX, ROOMS_MIN + grown)
+}
+
+/**
+ * What she is working towards, for the castle to mention — `null` once the
+ * maze is as big as it gets. Points rather than hours, because a child can see
+ * her points go up and cannot see her hours.
+ */
+export function nextRoomAt(profile) {
+  const grown = mazeRooms(profile) - ROOMS_MIN
+  // The step she has NOT already been given. A player who grew on the hours
+  // ladder has passed point thresholds she never needed, and naming one of
+  // those as her next goal would be a target she had already met.
+  return grown >= HOUR_STEPS.length ? null : (POINT_STEPS[grown] ?? null)
+}
+
+export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)) {
   const R = rooms, C = rooms, H = R * 2 + 1, W = C * 2 + 1
   const g = Array.from({ length: H }, () => Array(W).fill(WALL))
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) g[r * 2 + 1][c * 2 + 1] = PATH
@@ -105,7 +160,15 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = 6) {
   })(0, 0)
 
   // Punch extra openings so there are alternate routes (and dead ends are rarer).
-  let extra = Math.floor(R * C * 0.35), attempt = 0
+  //
+  // A FIXED number of them, not a fixed density. Scaling this with the grid
+  // was what made a grown maze a different game rather than a roomier one: a
+  // nineteen-square maze with proportionally as many shortcuts has far more
+  // ways from the start to the exit, and the door-placing loop below then has
+  // to bar all of them. Keeping the count flat means a bigger maze is a longer
+  // walk with the same number of choices in it, which is what "more space
+  // between" means.
+  let extra = Math.floor(ROOMS_MIN * ROOMS_MIN * 0.35), attempt = 0
   while (extra > 0 && attempt < 600) {
     const r = 1 + Math.floor(Math.random() * (H - 2))
     const c = 1 + Math.floor(Math.random() * (W - 2))
@@ -137,16 +200,45 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = 6) {
     dq[key(r, c)] = q
   }
 
-  for (const [r, c] of open.slice(0, 6 + Math.floor(Math.random() * 4))) addDoor(r, c)
-
+  // Doors, in two passes, and the ORDER of the two matters more than it looks.
+  //
+  // First the invariant: the easiest way from the start to the exit has to
+  // pass at least three doors, or she can walk out of a maths game without
+  // answering anything. This loop bars the cheapest route, finds the new
+  // cheapest route, and bars that, until three is unavoidable.
+  //
+  // Only then the decoration: random doors up to the usual number, and only if
+  // the first pass has not already placed that many.
+  //
+  // Eleven to fourteen is not a new figure — it is what mazes have always
+  // actually contained. The old code asked for six to nine and then let the
+  // minimum-route loop pile more on top, and the average that reached a child
+  // was just under thirteen. Writing the real number down is what makes the
+  // count the same at every size: the necessary pass costs about ten doors in
+  // a small maze and about nine in a big one, and the decorating pass tops
+  // both up to the same place.
+  //
+  // It used to be the other way round — nine random doors, then the loop — and
+  // the maze-growing change turned that into a bug. The loop's workload
+  // depends on how many routes exist, so a bigger maze got every random door
+  // PLUS a longer top-up: thirteen doors at six rooms and eighteen at nine,
+  // which is not "the same amount of gates" and quietly moved the exit gate
+  // with it, since the gate asks for a share of what the doors are worth.
+  // Doing the necessary pass first means the random pass absorbs it.
   let guard = 0
-  while (guard++ < 50) {
+  while (guard++ < 60) {
     const { minCount, pathCells } = findMinDoorPath(g)
     if (minCount >= 3) break
     const cands = pathCells.filter(([r, c]) => !nearStart(r, c) && !nearEnd(r, c))
     if (!cands.length) break
     const [r, c] = cands[Math.floor(Math.random() * cands.length)]
     addDoor(r, c)
+  }
+
+  const target = 11 + Math.floor(Math.random() * 4)
+  for (const [r, c] of open) {
+    if (Object.keys(dq).length >= target) break
+    if (g[r][c] === PATH) addDoor(r, c)
   }
 
   // ── Rune stones ────────────────────────────────────────────────────────────
@@ -183,7 +275,7 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = 6) {
   const pointsRequired = Math.min(pointsAvailable, roundPts(pointsAvailable * frac))
 
   const seen = Array.from({ length: H }, () => Array(W).fill(false))
-  revealFrom(seen, g, 1, 1)
+  revealFrom(seen, g, 1, 1, fogDepth(profile))
 
   return {
     grid: g, dq, stones, seen,
@@ -222,7 +314,16 @@ export const isOpen = cell => cell === PATH || cell === DOOR || cell === END || 
  * solid rooms rather than a scatter of dots). Mutates `seen` in place and
  * returns the number of newly revealed cells.
  */
-export function revealFrom(seen, grid, row, col, depth = 4) {
+// How far the fog pulls back. Camille asked the Magic Map to "clear the fog a
+// bit wider than usual around the maze in the top right corner" — that corner
+// is the minimap, and the fog it draws is this. Two steps further is enough to
+// show the junction beyond the one you are standing at, which is the whole
+// difference between feeling your way and reading the place.
+export const FOG_NEAR = 4
+export const FOG_MAP = 6
+export const fogDepth = profile => (worn(profile, 'magicmap') ? FOG_MAP : FOG_NEAR)
+
+export function revealFrom(seen, grid, row, col, depth = FOG_NEAR) {
   const H = grid.length, W = grid[0].length
   let added = 0
   const mark = (r, c) => {

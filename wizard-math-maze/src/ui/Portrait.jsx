@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { drawPortrait } from '../engine/portrait.js'
 import { lookFor } from '../game/wizards.js'
-import { wornTrinkets } from '../game/trinkets.js'
+import { wornTrinkets, framingFor } from '../game/trinkets.js'
 
 /**
  * A wizard, face on, at a size where you can see her.
@@ -13,12 +13,17 @@ import { wornTrinkets } from '../game/trinkets.js'
  */
 /**
  * `rFrac` and `cyFrac` are the framing: how big the head is as a fraction of
- * the canvas, and where its centre sits. The shop uses them to crop in on
+ * the canvas, and where its centre sits. The shop passes them to crop in on
  * whichever part of her a curio actually touches — a pendant is four pixels
  * across in the standard framing at tile size, which makes six identical
  * thumbnails and a shop nobody believes.
+ *
+ * Left out, the framing comes from what she is WEARING. Almost everything is
+ * head-and-shoulders and gets the standard crop; a cauldron stands on the
+ * ground, so the camera steps back for it rather than slicing it off at the
+ * rim. See `framingFor` in game/trinkets.js.
  */
-export default function Portrait({ profile, form, size = 200, animate = true, rFrac = 0.26, cyFrac = 0.46, style }) {
+export default function Portrait({ profile, form, size = 200, animate = true, rFrac, cyFrac, style }) {
   const ref = useRef(null)
   // A plain string, so swapping a trinket redraws without the effect depending
   // on an array identity that changes on every render.
@@ -37,6 +42,9 @@ export default function Portrait({ profile, form, size = 200, animate = true, rF
     const { wiz, skin, eye, hair } = lookFor(profile)
     const a = profile?.appearance || {}
     const trinkets = wornTrinkets(profile)
+    const fit = framingFor(trinkets)
+    const rF = rFrac ?? fit.rFrac
+    const cyF = cyFrac ?? fit.cyFrac
 
     let raf
     const frame = t => {
@@ -44,8 +52,8 @@ export default function Portrait({ profile, form, size = 200, animate = true, rF
       ctx.clearRect(0, 0, cv.width, cv.height)
       drawPortrait(ctx, {
         cx: cv.width / 2,
-        cy: cv.height * cyFrac,
-        R: cv.height * rFrac,
+        cy: cv.height * cyF,
+        R: cv.height * rF,
         wiz, skin, eye, hair, form, trinkets,
         beard: a.beard || 0, hairLen: a.hairStyle,
         t: animate ? t : 1200,
