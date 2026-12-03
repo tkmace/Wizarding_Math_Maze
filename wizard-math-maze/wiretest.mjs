@@ -171,11 +171,11 @@ const solve = t => {
 // walk was tried first and answered twenty doors without ever stumbling onto
 // the exit, which is a thing no amount of extra iterations fixes.
 const rand = rng()
-let doorsAnswered = 0, rightDelta = 0, ambush = 0, sealed = 0, gate = 0, won = false
+let doorsAnswered = 0, rightDelta = 0, ambush = 0, sealed = 0, gate = 0, won = false   // eslint-disable-line prefer-const
 // The creature lands in the corridor and the card follows it ~760ms later
 // (AMBUSH_MS), so the sound belongs to the step BEFORE the card is on screen.
 // Measuring when the card appears finds nothing — movement is blocked by then.
-let lastStep = 0, usedIters = -1
+let lastStep = 0, moves = 0
 const atDoor = async () => (await page.locator('text=/^◆ SEALED DOOR|^◆ RUNE OF RETURN/').count()) > 0
 const atWin = async () => (await page.locator('button', { hasText: 'Return to Castle' }).count()) > 0
 const atCreature = async () => (await page.locator('text=SOMETHING BLOCKS THE WAY').count()) > 0
@@ -183,21 +183,37 @@ const turnL = async () => { await page.keyboard.press('ArrowLeft'); await page.w
 const turnR = async () => { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(45) }
 const stepped = async () => {
   const before = await voices()
+  moves++
   await page.keyboard.press('ArrowUp')
   await page.waitForTimeout(85)
   const d = (await voices()) - before
   if (d > 0) lastStep = d
+  // Attribute the gate to the step that opened it, right here, rather than
+  // reading `lastStep` when the win screen is noticed an iteration later. The
+  // sealed-exit message stays up for 3.6 seconds, so a run that bounced off the
+  // gate earlier was still matching /sealed/ on the move that finally opened
+  // it — the step was scored as a refusal, the follower walked on, and the
+  // gate's eight voices were overwritten by the next ordinary footstep.
   // The sealed gate is the one square that makes a sound WITHOUT moving her,
   // so the oracle has to know about it. Without this the follower reads its own
   // refusal as a successful step, walks into the gate forever, and never goes
   // looking for the doors that would open it.
+  // The win screen lands ~280ms after the gate sound, which is later than the
+  // 85ms this waits for a step. So on a step loud enough to have been the gate,
+  // wait for the screen before deciding — rather than reading `lastStep` an
+  // iteration later, by which time an ordinary footstep has overwritten it.
+  if (d >= 4) {
+    await page.waitForTimeout(450)
+    if (await atWin()) { gate = d; won = true; return true }
+  }
+  if (await atWin()) { gate = d; won = true; return true }
   if (await page.locator('text=/sealed/').count()) { sealed = Math.max(sealed, d); return false }
   return d > 0
 }
 
 for (let i = 0; i < 700 && !won; i++) {
   if (await clearCoach(page)) continue
-  if (await atWin()) { gate = lastStep; won = true; usedIters = i; break }
+  if (won || await atWin()) { won = true; break }
   if (await atCreature()) {
     ambush = Math.max(ambush, lastStep)
     await page.locator('button', { hasText: 'Sneak past' }).click()
@@ -235,10 +251,12 @@ for (let i = 0; i < 700 && !won; i++) {
   if (Math.floor(i / 80) % 2 === 0) {
     const r = rand()
     const before = await voices()
+    moves++
     await page.keyboard.press(r < 0.66 ? 'ArrowUp' : r < 0.83 ? 'ArrowLeft' : 'ArrowRight')
     await page.waitForTimeout(70)
     const d = (await voices()) - before
     if (d > 0) lastStep = d
+    if (await atWin()) { gate = d; won = true }
     continue
   }
   // Left, then straight on, then right, then back the way she came.
@@ -257,7 +275,7 @@ check('an encounter arriving makes its own sound, over the step',
 // The budget is printed so a future reader can see the margin rather than
 // guess at it: if this starts reporting a number near the cap, the walk has got
 // worse and the honest fix is the walk, not a bigger cap.
-check(`the way out was reached (${usedIters} of 700 moves)`, won)
+check(`the way out was reached (${moves} moves)`, won)
 check('the gate makes a bigger sound than a step', gate > 4, `${gate} voices on the last step`)
 if (sealed) check('a sealed gate makes a sound', sealed > 0, `${sealed} voices`)
 

@@ -31,10 +31,15 @@ export default function WelcomeBack({ profile, gift, onSeen }) {
         position: 'fixed', inset: 0, zIndex: 80, display: 'grid', placeItems: 'center',
         background: 'rgba(8,6,24,0.74)', backdropFilter: 'blur(3px)', cursor: 'pointer',
       }}>
-      <div style={{
-        ...panel, maxWidth: 330, margin: 16, padding: '24px 20px', textAlign: 'center',
+      {/* `panel` is a FUNCTION in theme.js. Spreading it, as this did since the
+          card shipped, spreads a function's own enumerable properties — of
+          which there are none — so the card has been rendering with no
+          background and no radius on top of a blurred maze this whole time. It
+          looked deliberate enough that nobody questioned it. */}
+      <div style={panel({
+        maxWidth: 330, margin: 16, padding: '24px 20px', textAlign: 'center',
         border: `1px solid ${C.gold}66`, boxShadow: `0 0 40px ${C.gold}33`,
-      }}>
+      })}>
         <div style={{ fontSize: 40, lineHeight: 1 }}>🕯️</div>
         <div style={{ color: '#fff', fontFamily: serif, fontSize: 23, fontWeight: 900, marginTop: 10 }}>
           Welcome back, {profile?.name}!

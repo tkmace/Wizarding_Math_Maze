@@ -42,6 +42,14 @@ export function blankProfile(name, passcode) {
     wearing: [],                   // which of those she has on right now
     appearance: randomAppearance(),// face and hair — hers, kept across every form
     nest: null,                    // one of the four nests, chosen on first run
+    // The recovery card. `phrase` is the five words, kept on THIS device so a
+    // grown-up can look them up again; `recoveryAt` is when they were attached
+    // to the cloud. Both are stripped before sync — see sync.push, which also
+    // drops the passcode, and api/profile.js, which refuses to store either.
+    // A profile with neither has never been given a card, which is what the
+    // castle's prompt is looking for.
+    phrase: null,
+    recoveryAt: null,
     skill: blankSkill(),           // per-operation 0..1, drives Wizard's Sense
     opPlays: {},                   // answers per operation — holds the adaptive
                                    // climb down while it has nothing to read yet

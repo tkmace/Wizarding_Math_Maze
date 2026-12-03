@@ -171,8 +171,46 @@ one-line "fix beard" would have thrown away the interesting part (that
 `shade()` returned `rgb()` while `parse()` only read hex, silently greying four
 things). Keep the habit. The code comments do the same job in the same voice.
 
+## Account recovery
+
+A child who forgets her passcode MAY have a second credential: five words from
+a 1024-word list, written on a card by a grown-up. `docs/recovery.md` is the
+design — read it before changing anything here, because most of the decisions
+are about what NOT to build (no email, no enumeration, no personal data).
+
+**It is opt-in, and the quietness is the design, not an oversight.** One button
+in the castle, no prompt at sign-up, no nudge afterwards. A recovery phrase is
+still a secret somebody has to keep, which makes it worth offering and not
+worth insisting on. `recoverflow.mjs` asserts that nothing interrupts the
+castle, so adding a helpful reminder will turn the suite red — that is on
+purpose.
+
+Two things that are easy to break:
+
+- **`src/game/words.js` is a published format, not source code.** A card
+  written months ago must still work, so a word that is removed, respelled or
+  reordered turns somebody's card into a dead end — silently, and only for the
+  child who needed it. `recoverytest.mjs` pins the list with a fingerprint.
+  Updating that fingerprint to match a change is not a fix.
+- **The phrase and the passcode must never reach the server.** Both are
+  stripped in `sync.push` and deleted again in `api/profile.js`. The database
+  already holds the credential derived from the phrase; holding the phrase too
+  would mean one leak gave away the lock and the key together. `recoverflow.mjs`
+  checks every byte that goes over the wire.
+
+The schema change that makes this possible — a profile has an `id`, and tokens
+are rows in `auth` that point at it — is in `api/schema.sql` and has to be run
+by hand. It is the one part of this that no test exercises; `api/verify.sql`
+says whether it landed.
+
 ## Traps
 
+- **`panel`, `label`, `btn` and `inputStyle` in `theme.js` are FUNCTIONS.**
+  `{...panel}` spreads a function's own enumerable properties, of which there
+  are none, so the element renders with no styling and no error — the
+  welcome-back card shipped like that and looked deliberate for weeks.
+  `style={label}` is worse: it passes a function to `style` and takes the whole
+  screen down with a minified React error. Always call them.
 - `shade()` returns `rgb(...)`, not hex. `parse()` handles both now; it did not,
   and the grey fallback looked deliberate for weeks.
 - React refs assigned during render (`ref.current = state`) are **not** a
