@@ -13,6 +13,8 @@
 // one derivation is imperceptible to the child logging in, but brute-forcing a
 // name becomes hours of work rather than seconds.
 
+import { makePhrase, normalisePhrase } from '../game/recovery.js'
+
 const BASE = import.meta.env?.VITE_SYNC_URL ?? '/api'
 const ITERATIONS = 100_000
 
@@ -21,16 +23,24 @@ export const syncEnabled = () => !!BASE && !unavailable
 
 const tokenCache = new Map()
 
-async function token(name, passcode) {
-  const cacheKey = `${name}\u0000${passcode}`
+/**
+ * The one derivation, used for both credentials.
+ *
+ * `secret` is a passcode or a recovery phrase; `salt` is "wmm:<name>" or
+ * "wmm:recovery:<name>". Keeping them in one function means they cannot drift
+ * apart in iterations or hash, and makes it obvious that the phrase gets
+ * exactly the same key stretching the passcode does.
+ */
+async function derive(secret, salt) {
+  const cacheKey = `${salt}\u0000${secret}`
   if (tokenCache.has(cacheKey)) return tokenCache.get(cacheKey)
 
   const enc = new TextEncoder()
   const key = await crypto.subtle.importKey(
-    'raw', enc.encode(String(passcode)), 'PBKDF2', false, ['deriveBits'])
+    'raw', enc.encode(String(secret)), 'PBKDF2', false, ['deriveBits'])
   const bits = await crypto.subtle.deriveBits({
     name: 'PBKDF2',
-    salt: enc.encode(`wmm:${String(name).trim().toLowerCase()}`),
+    salt: enc.encode(salt),
     iterations: ITERATIONS,
     hash: 'SHA-256',
   }, key, 256)
@@ -40,12 +50,26 @@ async function token(name, passcode) {
   return hex
 }
 
+const nameSalt = name => `wmm:${String(name).trim().toLowerCase()}`
+
+const token = (name, passcode) => derive(passcode, nameSalt(name))
+
+/**
+ * The card's credential. The name is in the salt here too, so the right words
+ * against the wrong wizard derive a token that matches no row — which is also
+ * why neither endpoint has to take a name.
+ */
+export const recoveryToken = (name, phrase) =>
+  derive(normalisePhrase(phrase), `wmm:recovery:${String(name).trim().toLowerCase()}`)
+
 /** Push a profile up. Resolves false on any failure - sync is best-effort. */
 export async function push(profile) {
   if (!syncEnabled() || !profile?.name) return false
   try {
     const t = await token(profile.name, profile.passcode)
-    const { passcode, ...safe } = profile
+    // Neither the passcode nor the phrase ever leaves the browser. The API
+    // deletes both as well, because one day someone will edit this line.
+    const { passcode, phrase, ...safe } = profile
     const res = await fetch(`${BASE}/profile`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -100,4 +124,72 @@ export function mergeProfiles(local, remote) {
     stones: Math.max(local.stones || 0, remote.stones || 0),
     plays: Math.max(local.plays || 0, remote.plays || 0),
   }
+}
+
+// --- The card ----------------------------------------------------------------
+
+/**
+ * Five fresh words from the system's cryptographic RNG.
+ *
+ * NOT Math.random, which is seeded for reproducibility in several of this
+ * repo's tests and is predictable everywhere. This is the one place in the game
+ * where the difference between "random enough to feel varied" and "random
+ * enough to be a secret" actually matters.
+ */
+export function freshPhrase() {
+  const buf = new Uint32Array(16)
+  crypto.getRandomValues(buf)
+  let i = 0
+  // Rejection sampling: 2^32 is a whole number of 1024s, so a plain modulo
+  // would be unbiased here anyway — but the wordlist's length is a constant
+  // someone may change, and a bias introduced that way would be invisible.
+  const next = () => {
+    if (i >= buf.length) { crypto.getRandomValues(buf); i = 0 }
+    return buf[i++] / 2 ** 32
+  }
+  return makePhrase(next)
+}
+
+/** Attach (or replace) the card on an account we can already reach. */
+export async function setRecovery(name, passcode, phrase) {
+  if (!syncEnabled()) return false
+  try {
+    const [t, r] = await Promise.all([
+      token(name, passcode),
+      recoveryToken(name, phrase),
+    ])
+    const res = await fetch(`${BASE}/recovery`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: t, rtoken: r }),
+    })
+    if (res.status === 503 || res.status === 404) unavailable = res.status === 503
+    return res.ok
+  } catch { return false }
+}
+
+/**
+ * Exchange the words for the profile, registering a new passcode on the way in.
+ *
+ * Returns the profile, or null. Null covers both "those words are wrong" and
+ * "there is no such wizard", on purpose and all the way down — the server does
+ * not distinguish them either.
+ */
+export async function recoverWithPhrase(name, phrase, newPasscode) {
+  if (!syncEnabled()) return null
+  try {
+    const [r, t] = await Promise.all([
+      recoveryToken(name, phrase),
+      token(name, newPasscode),
+    ])
+    const res = await fetch(`${BASE}/recovery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rtoken: r, newToken: t }),
+    })
+    if (res.status === 503) { unavailable = true; return null }
+    if (!res.ok) return null
+    const body = await res.json()
+    return body?.profile ? { ...body.profile, passcode: String(newPasscode) } : null
+  } catch { return null }
 }
