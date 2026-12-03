@@ -8,7 +8,7 @@ import Portrait from './Portrait.jsx'
 import NestCrest from './NestCrest.jsx'
 
 /** The castle: choose what to practice, see your rank, head into a maze. */
-export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart, onWardrobe, onShop, onReport, onLook, onNest, onAttune, onLogout, onToggleSound, audioReady, pendingPicks }) {
+export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart, onWardrobe, onShop, onReport, onLook, onNest, onAttune, onLogout, onToggleSound, onWords, audioReady, pendingPicks }) {
   const form = formById(profile.equippedSkin)
   const rank = rankFor(profile.totalPoints)
   const next = nextRank(profile.totalPoints)
@@ -242,6 +242,18 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
           ↩ Switch Wizard
         </button>
       </div>
+
+      {/* A button and nothing else. There is deliberately no prompt: recovery
+          words are a grown-up's backstop, not something to interrupt a child
+          with, and an app that nags about a secret somebody has to keep is
+          worse than one that waits to be asked. The label says which of the
+          two things this is, so setting one up and replacing a lost one are
+          not the same ambiguous tap. */}
+      {onWords && (
+        <button className="bh" onClick={onWords} style={btn('ghost', { fontSize: 13, width: '100%', marginTop: 8 })}>
+          {profile.recoveryAt ? '🗝️ Recovery words' : '🗝️ Set up recovery words'}
+        </button>
+      )}
 
       {/* Sound is ON out of the box, which is a deliberate reversal of what the
           roadmap said. A setting that starts off is a setting most children

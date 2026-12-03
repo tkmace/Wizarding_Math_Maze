@@ -27,6 +27,7 @@ const TESTS = [
   { name: 'welcometest', needs: 'pure' },
   { name: 'soundtest', needs: 'pure' },
   { name: 'progresstest', needs: 'pure' },
+  { name: 'recoverytest', needs: 'pure' },
 
   { name: 'looktest', needs: 'served' },
   { name: 'picktest', needs: 'served' },
@@ -41,6 +42,7 @@ const TESTS = [
   { name: 'relogin', needs: 'served' },
   { name: 'synctest', needs: 'served' },
   { name: 'wiretest', needs: 'served' },
+  { name: 'recoverflow', needs: 'served' },
 
   { name: 'controltest', needs: 'dev' },
   { name: 'wintest', needs: 'dev' },

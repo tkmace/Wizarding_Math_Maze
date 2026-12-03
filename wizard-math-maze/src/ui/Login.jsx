@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { listProfiles, loadProfile, createProfile, getLastPlayer, profileExists, saveProfile } from '../store/storage.js'
-import { syncEnabled, pull as cloudPull, mergeProfiles } from '../store/sync.js'
+import { syncEnabled, pull as cloudPull, mergeProfiles, recoverWithPhrase } from '../store/sync.js'
+import { EnterWords } from './RecoveryWords.jsx'
 import { formById, rankFor } from '../game/skins.js'
 import WizardPreview from './WizardPreview.jsx'
 import NestCrest from './NestCrest.jsx'
@@ -21,6 +22,9 @@ export default function Login({ onEnter }) {
   const [err, setErr] = useState('')
   const [shake, setShake] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The recovery path: the words, then a new passcode. Kept as two steps
+  // because asking for both at once is a wall of form on a tablet.
+  const [phrase, setPhrase] = useState('')
   const codeRef = useRef(null)
 
   const nope = msg => { setErr(msg); setShake(true); setTimeout(() => setShake(false), 450) }
@@ -67,6 +71,31 @@ export default function Login({ onEnter }) {
     const res = createProfile(n, code)
     if (!res.ok) return nope('A wizard already has that name — pick another!')
     onEnter(res.profile)
+  }
+
+  /**
+   * The words were right. Set a new passcode and come in.
+   *
+   * The recovered profile is written over the local one on purpose: the whole
+   * reason she is here is that the local copy cannot be opened. Her progress
+   * comes from the cloud, which is the copy the other device has been pushing
+   * to all along.
+   */
+  const recover = async () => {
+    const who = (target?.name || name).trim()
+    if (who.length < 2) return nope('Which wizard? Type the name as it was written.')
+    if (!/^\d{4,6}$/.test(code)) return nope('Passcode must be 4–6 numbers!')
+    setBusy(true)
+    const got = await recoverWithPhrase(who, phrase, code)
+    setBusy(false)
+    if (!got) {
+      // Deliberately one message for every failure. The server does not
+      // distinguish wrong words from no such wizard, and neither does this.
+      setPhrase('')
+      return nope('Those recovery words did not open this castle. Check the card and try again.')
+    }
+    saveProfile(got)
+    onEnter(got)
   }
 
   const startFresh = () => {
@@ -160,8 +189,86 @@ export default function Login({ onEnter }) {
               style={btn('gold', { width: '100%', marginTop: 4, opacity: busy ? 0.7 : 1 })}>
               {busy ? <><span className="spinner">✨</span> Finding your magic…</> : 'Enter the Realm! 🗺️'}
             </button>
-            <button className="bh" onClick={() => { setMode('pick'); setErr('') }}
-              style={{ marginTop: 10, background: 'none', border: 'none', color: C.faint, fontSize: 12, cursor: 'pointer' }}>← someone else</button>
+            <div style={{ display: 'flex', gap: 14, justifyContent: 'center', marginTop: 10 }}>
+              <button className="bh" onClick={() => { setMode('pick'); setErr('') }}
+                style={{ background: 'none', border: 'none', color: C.faint, fontSize: 12, cursor: 'pointer' }}>← someone else</button>
+              {syncEnabled() && (
+                <button className="bh" onClick={() => { setMode('forgot'); setCode(''); setPhrase(''); setErr('') }}
+                  style={{ background: 'none', border: 'none', color: C.dim, fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>
+                  forgotten the passcode?
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* ── Forgotten the passcode: the card in the drawer ── */}
+        {mode === 'forgot' && (
+          <>
+            {/* Reachable with or without a wizard card on this device. The
+                device that has forgotten EVERYTHING is the case that matters —
+                a new tablet, or a cleared browser — and there is no card to tap
+                there, so the name is typed instead. It has to be: the name is
+                half the salt, and the server has no way to look one up. */}
+            {target ? (
+              <>
+                <WizardPreview profile={target} form={formById(target.equippedSkin)} size={70} style={{ margin: '0 auto' }} />
+                <div style={{ color: '#fff', fontWeight: 900, fontSize: 19, fontFamily: sans }}>{target.name}</div>
+              </>
+            ) : (
+              <>
+                <div style={{ fontSize: 34, lineHeight: 1 }}>🗝️</div>
+                <div style={{ color: '#fff', fontWeight: 900, fontSize: 19, fontFamily: sans, marginBottom: 10 }}>
+                  Recovery words
+                </div>
+                <label style={label({ textAlign: 'left' })}>WIZARD NAME</label>
+                <input
+                  type="text" maxLength={20} value={name} placeholder="exactly as it was written"
+                  autoCapitalize="words" autoCorrect="off"
+                  onChange={e => { setName(e.target.value); setErr('') }}
+                  style={inputStyle()}
+                />
+              </>
+            )}
+            {!phrase ? (
+              <>
+                <p style={{ color: C.dim, fontSize: 12.5, lineHeight: 1.6, margin: '8px 0 14px' }}>
+                  No problem — passcodes get forgotten. Ask a grown-up for the
+                  recovery words that were written down when this wizard was made.
+                </p>
+                {/* The failure message belongs HERE as well as on the passcode
+                    step. A refused card sends her back to the words — which is
+                    where she needs to read why — and rendering the error only
+                    on the step she just left meant the attempt failed in
+                    silence. */}
+                {err && <Err>{err}</Err>}
+                <EnterWords onPhrase={setPhrase} busy={busy} />
+              </>
+            ) : (
+              <>
+                <p style={{ color: C.good, fontSize: 12.5, fontWeight: 800, margin: '8px 0 12px' }}>
+                  The words match the card. Now pick a new passcode.
+                </p>
+                <label style={label({ textAlign: 'left' })}>NEW PASSCODE</label>
+                <input
+                  type="password" inputMode={touch ? 'none' : 'numeric'}
+                  enterKeyHint="go" pattern="[0-9]*" maxLength={6}
+                  value={code} placeholder="••••"
+                  onChange={e => { setCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setErr('') }}
+                  onKeyDown={e => e.key === 'Enter' && recover()}
+                  style={inputStyle({ textAlign: 'center', fontSize: 24, letterSpacing: 8 })}
+                />
+                {codeKeypad(recover, 'SET ›')}
+                {err && <Err>{err}</Err>}
+                <button className="bh" onClick={recover} disabled={busy}
+                  style={btn('gold', { width: '100%', marginTop: 4, opacity: busy ? 0.7 : 1 })}>
+                  {busy ? <><span className="spinner">✨</span> Opening the gate…</> : 'Into the castle! 🗝️'}
+                </button>
+              </>
+            )}
+            <button className="bh"
+              onClick={() => { setMode(target ? 'passcode' : (profiles.length ? 'pick' : 'new')); setPhrase(''); setCode(''); setErr('') }}
+              style={{ marginTop: 12, background: 'none', border: 'none', color: C.faint, fontSize: 12, cursor: 'pointer' }}>← back</button>
           </>
         )}
 
@@ -206,6 +313,16 @@ export default function Login({ onEnter }) {
             {profiles.length > 0 && (
               <button className="bh" onClick={() => { setMode('pick'); setErr('') }}
                 style={{ marginTop: 10, background: 'none', border: 'none', color: C.faint, fontSize: 12, cursor: 'pointer' }}>← back to wizards</button>
+            )}
+            {/* The way back for a device that has never seen her: no card to
+                tap, no passcode screen to find a link on. Without this, the
+                one case recovery exists for is the one case it cannot be
+                reached from — which is how this flow was first built. */}
+            {syncEnabled() && (
+              <button className="bh" onClick={() => { setTarget(null); setMode('forgot'); setCode(''); setPhrase(''); setErr('') }}
+                style={{ marginTop: 10, background: 'none', border: 'none', color: C.dim, fontSize: 12, cursor: 'pointer', textDecoration: 'underline' }}>
+                played before but forgotten the passcode?
+              </button>
             )}
             <p style={{ color: C.faint, fontSize: 10, marginTop: 14, lineHeight: 1.7 }}>
               Progress is saved right here in this browser — no account, no email.

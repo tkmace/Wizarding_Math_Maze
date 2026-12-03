@@ -10,12 +10,13 @@ import { seenTip } from './game/tips.js'
 import * as sfx from './engine/sound.js'
 import { welcomeBack } from './game/welcome.js'
 import { saveProfile } from './store/storage.js'
-import { syncEnabled, push as cloudPush } from './store/sync.js'
-import { CSS, C, sans, serif } from './ui/theme.js'
+import { syncEnabled, push as cloudPush, freshPhrase, setRecovery } from './store/sync.js'
+import { CSS, C, sans, serif, btn, panel } from './ui/theme.js'
 import StarField from './ui/StarField.jsx'
 import Login from './ui/Login.jsx'
 import Hub from './ui/Hub.jsx'
 import WelcomeBack from './ui/WelcomeBack.jsx'
+import { ShowWords } from './ui/RecoveryWords.jsx'
 import GameView from './ui/GameView.jsx'
 import MathDoor from './ui/MathDoor.jsx'
 import Wardrobe from './ui/Wardrobe.jsx'
@@ -41,6 +42,11 @@ export default function App() {
   const [profile, setProfile] = useState(null)
   const [screen, setScreen] = useState('login')
   const [welcome, setWelcome] = useState(null)   // the returning-wizard card, if she is one
+  // The recovery card the castle is showing right now, if any. There is no
+  // prompt and no nudge: this only ever opens because somebody pressed the
+  // button for it. See docs/recovery.md on why it is opt-in.
+  const [words, setWords] = useState(null)
+  const [wordsBusy, setWordsBusy] = useState(false)
 
   // iOS will not let an AudioContext run unless it was created inside a user
   // gesture, and one made at page load is born suspended and stays silent with
@@ -561,6 +567,43 @@ export default function App() {
     commit({ ...profile, wearing: on ? [...worn, id] : worn })
   }, [profile, commit])
 
+  /**
+   * Make a recovery card, or replace the one she has.
+   *
+   * The words are generated here and shown whatever the network does: a card
+   * that exists only on this device is worth more than no card, and the next
+   * successful sync attaches it. `recoveryAt` is only set when the cloud has
+   * actually accepted it, so the castle keeps offering to set one up until it
+   * really is recoverable from another device — which is the entire point.
+   */
+  const makeWords = useCallback(async () => {
+    if (!profile || wordsBusy) return
+    setWordsBusy(true)
+    const phrase = freshPhrase()
+    const text = phrase.join(' ')
+    const ok = syncEnabled() ? await setRecovery(profile.name, profile.passcode, text) : false
+    commit({ ...profile, phrase: text, recoveryAt: ok ? Date.now() : null })
+    setWordsBusy(false)
+    setWords({ phrase, cloud: ok })
+  }, [profile, wordsBusy, commit])
+
+  /**
+   * Show the card she already has, or make her first one.
+   *
+   * The third case is the one worth spelling out: a wizard who was RECOVERED
+   * onto this device has `recoveryAt` from the cloud but no `phrase`, because
+   * the words are deliberately never synced. Treating that as "no card" would
+   * quietly mint new words and kill the card in the drawer — the exact thing a
+   * grown-up tapping "Recovery words" is trying to avoid. So it says so instead,
+   * and makes replacing them a decision rather than a side effect.
+   */
+  const openWords = useCallback(() => {
+    sfx.page()
+    if (profile?.phrase) setWords({ phrase: profile.phrase.split(' '), cloud: !!profile.recoveryAt })
+    else if (profile?.recoveryAt) setWords({ elsewhere: true })
+    else makeWords()
+  }, [profile, makeWords])
+
   const saveWizard = useCallback(id => {
     const wiz = wizardById(id)
     // On a FIRST pick she gets the colouring she was just looking at, so the
@@ -640,6 +683,57 @@ export default function App() {
           into a new rank sends her to the robe choice, not the hub. */}
       <WelcomeBack profile={profile} gift={welcome} onSeen={() => setWelcome(null)} />
 
+      {/* The card itself, over whatever is underneath. */}
+      {words && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 85, display: 'grid', placeItems: 'center',
+          background: 'rgba(8,6,24,0.82)', backdropFilter: 'blur(4px)', padding: 14, overflowY: 'auto',
+        }}>
+          <div style={{ width: '100%', maxWidth: 360 }}>
+            {words.elsewhere ? (
+              <div style={panel({ padding: '20px 18px', textAlign: 'center' })}>
+                <div style={{ fontSize: 34, lineHeight: 1 }}>🗝️</div>
+                <div style={{ color: C.gold, fontFamily: serif, fontSize: 18, fontWeight: 900, marginTop: 8 }}>
+                  This wizard has recovery words
+                </div>
+                <p style={{ color: C.dim, fontSize: 12.5, lineHeight: 1.6, margin: '9px 0 14px' }}>
+                  They are not kept on this device — only on the one where they
+                  were made, and on the card a grown-up wrote them on. That is
+                  on purpose: the castle never sends them anywhere.
+                </p>
+                <button className="bh" onClick={() => setWords(null)}
+                  style={btn('gold', { width: '100%', fontSize: 15, minHeight: 46 })}>Got it</button>
+                <button className="bh" onClick={makeWords} disabled={wordsBusy}
+                  style={{ marginTop: 11, background: 'none', border: 'none', color: C.faint,
+                    fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline' }}>
+                  {wordsBusy ? 'making…' : 'the card is lost — make new words'}
+                </button>
+              </div>
+            ) : (
+            <ShowWords
+              words={words.phrase}
+              title={words.cloud ? 'Your recovery words' : 'Your recovery words (on this device)'}
+              onDone={() => setWords(null)}
+            />)}
+            {!words.cloud && !words.elsewhere && (
+              <p style={{ color: C.amber, fontSize: 11, textAlign: 'center', marginTop: 10, lineHeight: 1.5 }}>
+                The castle could not reach the cloud, so these work on this
+                device only for now. Open the castle again when you are online
+                and they will be stored properly.
+              </p>
+            )}
+            {profile?.phrase && !words.elsewhere && (
+              <button className="bh" onClick={makeWords} disabled={wordsBusy}
+                style={{ display: 'block', margin: '10px auto 0', background: 'none', border: 'none',
+                  color: C.faint, fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline' }}>
+                {wordsBusy ? 'making…' : 'make new words (the old ones stop working)'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+
       {screen === 'login' && <Login onEnter={enter} />}
 
       {screen === 'pick' && profile && pending.length > 0 && (
@@ -674,6 +768,7 @@ export default function App() {
           onNest={() => go('nest')}
           onAttune={() => { setAttuneOps(null); setAskedOps(false); go('attune') }}
           onLogout={() => { setProfile(null); setScreen('login') }}
+          onWords={openWords}
         />
       )}
 
