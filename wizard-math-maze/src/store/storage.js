@@ -118,6 +118,26 @@ export function migrate(p) {
 
   if (!Array.isArray(out.settings.ops) || !out.settings.ops.length) out.settings.ops = ['addition']
 
+  // Repair the time a tablet spent on a table.
+  //
+  // `playMs` counted wall-clock from the moment a maze opened, so a maze left
+  // on screen overnight charged the child twenty-four hours of "play". The
+  // writer was capped at half an hour per maze once that was found, but the
+  // TOTALS already banked were never repaired — the live data has wizards
+  // carrying 1,490 minutes against five mazes, which is not a measurement of
+  // anything.
+  //
+  // Capped here rather than only in the database because the database is not
+  // where it lives: every device holds its own copy, and the next sync from a
+  // device still carrying the old number would simply put it back. The cap is
+  // the same half hour per maze the writer now enforces, so it is an upper
+  // bound rather than a guess, and it only ever reduces.
+  const ms = out.stats?.playMs
+  if (Number.isFinite(ms) && ms > 0) {
+    const ceiling = Math.max(0, out.stats?.mazesCleared || 0) * 30 * 60 * 1000
+    if (ms > ceiling) out.stats = { ...out.stats, playMs: ceiling }
+  }
+
   if ((p.v || 0) < 4) {
     const mapped = mapLegacySkin(p.equippedSkin)
     out.equippedSkin = mapped
