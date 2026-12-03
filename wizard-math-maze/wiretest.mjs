@@ -216,7 +216,13 @@ for (let i = 0; i < 700 && !won; i++) {
   if (won || await atWin()) { won = true; break }
   if (await atCreature()) {
     ambush = Math.max(ambush, lastStep)
-    await page.locator('button', { hasText: 'Sneak past' }).click()
+    // Leave, whichever way is open. "Slip past" costs runes above novice and
+    // this wizard may have none, in which case the button is there but
+    // disabled — so fall back to backing away, which is always allowed. See
+    // the three ways out in ui/Encounter.jsx.
+    const slip = page.locator('button', { hasText: 'Slip past' })
+    if (await slip.count() && await slip.first().isEnabled()) await slip.first().click()
+    else await page.locator('button', { hasText: 'Back away' }).click()
     await page.waitForTimeout(260); continue
   }
   if (await atDoor()) {

@@ -1,5 +1,6 @@
 import { genQ, SENSE, skillOf, senseTier, TIERS, tierByKey, opByKey, roundPts } from './math.js'
 import { randomCreature } from '../engine/creatureSprite.js'
+import { worn } from './trinkets.js'
 
 // --- Wandering encounters -----------------------------------------------------
 // Little animated set-pieces that interrupt the walk between doors. Two rules
@@ -19,6 +20,21 @@ const MIN_GAP_CELLS = 4      // steps since the last encounter
 export const KINDS = ['duel', 'runes']
 
 /**
+ * How many of her steps a creature she backed away from keeps standing there.
+ *
+ * It is what makes "SOMETHING BLOCKS THE WAY" true. Backing away is always
+ * free and always available — nothing in this game may corner a child into
+ * answering a question — but it costs a few steps, so paying to slip past is a
+ * real choice rather than a tax on people who did not notice they could just
+ * walk back and in again.
+ *
+ * Three. Long enough to be a detour, short enough that waiting it out is a
+ * plan a seven-year-old can hold in her head, and — because it expires on its
+ * own — it can never seal the only route to the exit.
+ */
+export const HOLD_STEPS = 3
+
+/**
  * Should an encounter fire on stepping into this cell?
  * `state` is mutable bookkeeping kept on the maze object.
  */
@@ -34,6 +50,39 @@ export function rollEncounter(state, stepsTaken) {
     kind: KINDS[Math.floor(Math.random() * KINDS.length)],
     creature: randomCreature(),
   }
+}
+
+/**
+ * What meets her on this square: the creature still standing there from a
+ * moment ago, or a new one, or nothing.
+ *
+ * Expiry is checked here rather than on a timer so that it is measured in HER
+ * steps. A child who walks away comes back to a clear corridor; a child who
+ * stands still and waits is not rewarded for standing still.
+ */
+export function encounterAt(state, stepsTaken, cell) {
+  if (!state) return null
+  const hold = state.hold
+  if (hold) {
+    if (stepsTaken >= hold.until) state.hold = null
+    else if (hold.key === cell) return { ...hold.enc, held: true }
+  }
+  return rollEncounter(state, stepsTaken)
+}
+
+/** She backed away; the creature keeps the square for a few steps. */
+export function holdEncounter(state, stepsTaken, cell, enc) {
+  if (!state || !enc) return
+  state.hold = {
+    key: cell,
+    until: stepsTaken + HOLD_STEPS,
+    enc: { kind: enc.kind, creature: enc.creature },
+  }
+}
+
+/** It is dealt with — fought, lost to, or slipped past. The way is clear. */
+export function releaseEncounter(state) {
+  if (state) state.hold = null
 }
 
 /**
@@ -140,6 +189,63 @@ export function duelPlan(diff, profile, ops) {
     // Wrong answers have to carry the whole bar when the clock isn't running,
     // or an untimed duel has no way to end badly and stops being a duel.
     missCost: timed ? 0.22 : 0.30,
+  }
+}
+
+// --- Slipping past -----------------------------------------------------------
+//
+// Camille asked for an invisibility cloak that "will let you sneak past the
+// creatures that pop up at the more advanced levels", and said that at the
+// easier levels you can already sneak past without one.
+//
+// Tom's rule, which is the one built: slipping past is FREE at novice, and
+// above that it costs rune stones — starting at two and never going far,
+// topping out at ten. The cloak makes it free at every level.
+//
+// Why a price rather than a lock. A flat "you may not leave" turns a creature
+// that pops up uninvited into something a child cannot refuse, and the whole
+// reason encounters cost nothing to lose is that she did not choose to enter
+// one. A price keeps the choice real and keeps it a choice: walking away is
+// always allowed, it just costs the thing she was collecting anyway.
+//
+// It does not fail the shop's rule. Slipping past forfeits the encounter's
+// points and its stone, so nothing here makes the maths easier or the points
+// bigger — the cloak buys a quieter walk, not a better score.
+
+export const SNEAK_MIN = 2
+export const SNEAK_MAX = 10
+
+/**
+ * What it costs in runes to walk away from this creature: 0 at novice, 0 in
+ * the cloak, and 2 to 10 in between.
+ */
+export function sneakCost(diff, profile, ops) {
+  if (worn(profile, 'cloak')) return 0
+  const band = weakestBand(diff, profile, ops)
+  if (band < 1) return 0
+  const span = Math.max(1, TIERS.length - 2)          // bands 1..4 carry the ramp
+  const t = Math.min(1, (band - 1) / span)
+  return Math.min(SNEAK_MAX, Math.round(SNEAK_MIN + t * (SNEAK_MAX - SNEAK_MIN)))
+}
+
+/**
+ * Everything the encounter card needs to draw its third button.
+ *
+ * `free` is deliberately separate from `cost === 0`: one of them is a novice
+ * who was never going to be charged, and the other is a child wearing the
+ * cloak she saved twenty thousand points for. The card says so, because a
+ * purchase that never visibly does anything is a purchase that feels broken.
+ */
+export function sneakOffer(diff, profile, ops) {
+  const cost = sneakCost(diff, profile, ops)
+  const cloaked = worn(profile, 'cloak')
+  const runes = profile?.stones || 0
+  return {
+    cost,
+    cloaked,
+    free: cost === 0,
+    can: runes >= cost,
+    short: Math.max(0, cost - runes),
   }
 }
 

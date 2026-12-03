@@ -33,6 +33,20 @@ export const TIPS = {
     ],
     cta: 'I can do this',
   },
+  // Shown the first time the maze is bigger than it was. Camille asked for
+  // the castle to open up as she plays, and a change nobody notices is not a
+  // reward — so it is announced once, as a thing the CASTLE did, and never
+  // again. Deliberately says nothing about why it happened: "you have earned
+  // 1,500 points" turns a piece of magic into a payout.
+  grown: {
+    icon: '🧱',
+    title: 'The walls have moved',
+    lines: [
+      'The maze is bigger than it was. Same number of doors — just further apart.',
+      'There is more of it to get lost in now. The way out still needs the same points.',
+    ],
+    cta: 'Onwards',
+  },
   gate: {
     icon: '🔒',
     title: 'The way out is sealed',
@@ -84,6 +98,12 @@ export const TIPS = {
     cta: 'Let me look',
   },
 }
+
+// The maze grows three times, and each step deserves its own announcement —
+// `seen` is keyed by tip id, so one id would mean one notice ever. Same words
+// under three names, generated rather than copied so they cannot drift apart.
+for (const rooms of [7, 8, 9]) TIPS[`grown${rooms}`] = TIPS.grown
+delete TIPS.grown
 
 export const seenTip = (profile, id) => !!profile?.seen?.[id]
 

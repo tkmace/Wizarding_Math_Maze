@@ -8,7 +8,7 @@ import Portrait from './Portrait.jsx'
 import NestCrest from './NestCrest.jsx'
 
 /** The castle: choose what to practice, see your rank, head into a maze. */
-export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart, onWardrobe, onShop, onReport, onLook, onNest, onAttune, onLogout, onToggleSound, onWords, audioReady, pendingPicks }) {
+export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart, onWardrobe, onShop, onReport, onLook, onNest, onAttune, onLogout, onToggleSound, onWords, onDaily, audioReady, pendingPicks }) {
   const form = formById(profile.equippedSkin)
   const rank = rankFor(profile.totalPoints)
   const next = nextRank(profile.totalPoints)
@@ -242,6 +242,18 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
           ↩ Switch Wizard
         </button>
       </div>
+
+      {/* The paper, if she has bought one and is carrying it. Above the
+          grown-up buttons because it is hers, and only here at all while the
+          curio is worn — a newspaper left in the wardrobe is not delivered. */}
+      {onDaily && (
+        <button className="bh" onClick={onDaily} style={btn('ghost', {
+          fontSize: 13, width: '100%', marginTop: 8,
+          background: '#ece3c9', color: '#2a241b', border: '2px solid #b9ab85',
+        })}>
+          📰 The Magician’s Daily
+        </button>
+      )}
 
       {/* A button and nothing else. There is deliberately no prompt: recovery
           words are a grown-up's backstop, not something to interrupt a child

@@ -85,9 +85,18 @@ export async function skipAttunement(page) {
  * to clear them — a test is not a first-time player. Matches on the BUTTON:
  * the tips quote each other's subjects, so their prose is not unique.
  */
+import { TIPS } from './src/game/tips.js'
+
 // One locator, not six — this gets called inside walking loops that run
 // hundreds of iterations, and six round trips per step is a minute of nothing.
-const TIP_BTN = /^(Let's go!|I can do this|Back to the doors|Raise my wand|Mine now|Let me look|I'm ready)$/
+//
+// Built from TIPS rather than typed out, because a hand-written list of the
+// buttons silently stops matching the day somebody adds a tip. That happened:
+// the maze-growing notice ("Onwards") was added, and every walking harness
+// froze at the card the moment a test profile grew a room — not a failure, a
+// hang, which is a much worse way to find out.
+const TIP_BTN = new RegExp(
+  '^(' + Object.values(TIPS).map(t => t.cta.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$')
 
 export async function clearCoach(page) {
   const b = page.locator('button', { hasText: TIP_BTN })

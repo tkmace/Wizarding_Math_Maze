@@ -1,6 +1,6 @@
 // The first-run explanations: each one turns up at its own moment, once.
 import http from 'http'; import fs from 'fs'; import path from 'path'
-import { takeNest } from './harness.mjs'
+import { takeNest, seedPage, rng } from './harness.mjs'
 import { SHOTS, DIST, launch } from './testenv.mjs'
 const ROOT = DIST
 const M={'.html':'text/html','.js':'text/javascript','.webmanifest':'application/manifest+json'}
@@ -13,6 +13,15 @@ await new Promise(r=>srv.listen(4245,r))
 const OUT = SHOTS
 const b=await launch()
 const page=await b.newPage({viewport:{width:430,height:900},deviceScaleFactor:2})
+// Seeded, both halves — see the Determinism note in harness.mjs. This test
+// walks until it meets a door, and it used to do that with a fixed i%7 pattern
+// in an unseeded maze: four steps forward, one left, one right, which returns
+// to the same heading and so paces a dead end rather than leaving it. Some
+// mazes it cleared in twenty steps and some it never cleared at all, and the
+// failure read as "the door tip is broken" when nothing was broken. Same seed,
+// same maze, same route, same answer.
+await seedPage(page)
+const rand = rng()
 const errs=[];page.on('pageerror',e=>errs.push(e.message))
 let fails=0
 const check=(n,ok,d)=>{console.log(`   ${ok?'PASS':'FAIL'} — ${n}${d?' :: '+d:''}`);if(!ok)fails++}
@@ -70,8 +79,8 @@ for (let i=0;i<400 && !opened;i++){
     await page.locator('canvas').last().click({position:{x:30+(i%5)*40,y:40+(i%4)*30}}).catch(()=>{})
     await page.waitForTimeout(180); continue
   }
-  const r=i%7
-  await page.keyboard.press(r<4?'ArrowUp':r<6?'ArrowLeft':'ArrowRight')
+  const r=rand()
+  await page.keyboard.press(r<0.6?'ArrowUp':r<0.8?'ArrowLeft':'ArrowRight')
   await page.waitForTimeout(80)
 }
 check('door tip shown', opened, opened?'':'walk never reached a door this run')

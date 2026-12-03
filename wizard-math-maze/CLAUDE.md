@@ -171,6 +171,95 @@ one-line "fix beard" would have thrown away the interesting part (that
 `shade()` returned `rgb()` while `parse()` only read hex, silently greying four
 things). Keep the habit. The code comments do the same job in the same voice.
 
+## The Curiosity Shop
+
+Sixteen curios, eight to two hundred and forty runes, every one of them drawn
+on the figure. The rule is written out in full at the top of
+`src/game/trinkets.js` and it is the thing to read before adding anything:
+
+> **Nothing in this shop makes the MATHS easier or the POINTS bigger.**
+
+Looking different is always fine. Navigation and interruption are fair game —
+the Magic Map widens the fog and the Invisibility Cloak makes slipping past a
+creature free, and neither touches a question, a tier or a reward. A
+hint-giver, a points multiplier or an easier tier would all fail the rule, and
+the reason is in that file: the moment the shop can buy an advantage at the
+maths, the child who needs the advantage is the one who cannot afford it,
+because runes come from answering questions.
+
+Three mechanisms that are easy to miss:
+
+- **Kinds.** `owl:snowy` is an owl of a kind. The kind lives in the id after a
+  colon and the profile's `trinkets`/`wearing` are still flat lists of ids —
+  that is deliberate, and it is why collectibles arrived without a schema
+  migration on live children's data. `collecttest.mjs` guards both halves.
+- **Framing.** A curio can say where the camera goes: `cardFrame` for its shop
+  card, `wornFrame` for any portrait of someone wearing it. The cauldron and
+  the cloak hang below a head-and-shoulders crop, so the castle steps back for
+  them (`framingFor`). Both tables live beside the curio in
+  `src/game/trinkets.js`; they were in Shop.jsx until the castle needed to
+  agree with the shop.
+- **Locking.** `needs: { totalPoints }` keeps a curio visible and unbuyable.
+  Only the cloak uses it, at Camille's 20,000. The card says what it is waiting
+  for, because a locked thing with no stated condition is a thing that might
+  never open.
+
+## Encounters, and the three ways out
+
+A creature interrupts without being asked for, so the card always offers all
+three and the middle one is the only one that costs anything:
+
+- **Play it** — the duel or the rune catch.
+- **Slip past** — free at novice, free in the cloak, two to ten runes
+  otherwise (`sneakCost`). Forfeits the reward.
+- **Back away** — always free, always offered. She returns to the square she
+  came from and the creature holds this one for `HOLD_STEPS` of her steps.
+
+The last one is not negotiable and should not be quietly removed to make the
+price bite harder: nothing in this game may corner a child into answering a
+question. The hold is what stops "back away, walk in again" being a free way
+through, and because it expires on HER steps rather than a clock it can never
+seal the only route to the exit.
+
+## The maze grows
+
+`mazeRooms(profile)` returns 6 to 9 rooms a side, on whichever of two ladders
+(hours played, lifetime points) the player is further along. Camille's ask was
+"the same amount of gates, but more space between, and the exit still needs the
+same points", and that is an invariant with teeth — `shelftest.mjs` measures
+all three across both sizes.
+
+It is only true because of how doors are placed, and the order of the two
+passes is load-bearing. First the loop that bars the cheapest route until at
+least three doors are unavoidable; THEN random doors up to eleven-to-fourteen.
+The other way round, the loop's workload grows with the number of routes, so a
+bigger maze collected every random door plus a longer top-up — eighteen doors
+instead of thirteen, dragging the exit gate up with them, since the gate asks
+for a share of what the doors are worth. The count of extra wall-punches is
+flat for the same reason.
+
+## The Magician's Daily
+
+A newspaper, a new edition every day, generated in `src/game/daily.js` and set
+in newsprint in `src/ui/Daily.jsx` — the only light screen in the game, which
+is most of why it reads as a newspaper at all.
+
+**Every item is news about the CASTLE, never a measurement of the reader.** A
+paper written from a child's own play is one careless sentence away from being
+a report card with a serif font on it, and "GETTING BETTER!" quietly tells a
+child on a bad week that the paper noticed. It may use volume and belongings —
+how much has happened, what she owns, where she has been — and never accuracy.
+`shelftest.mjs` reads a year of editions and fails on the words that would
+give it away.
+
+Consecutive editions never repeat, and the way that works is worth knowing
+before changing it: odd-numbered editions draw from the odd-indexed half of
+each pool and even ones from the even half, so two consecutive papers cannot
+share an item and no edition needs to know what any other edition printed. The
+obvious approach — work out yesterday's paper and exclude it — was tried first
+and does not work, because yesterday's paper was itself avoiding the day
+before, so the thing you compute is not the thing she read.
+
 ## Account recovery
 
 A child who forgets her passcode MAY have a second credential: five words from

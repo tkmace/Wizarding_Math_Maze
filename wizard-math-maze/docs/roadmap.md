@@ -70,6 +70,31 @@ already do. If it happens it should rank effort (doors answered, days played,
 facts moved from shaky to locked-in) and probably be per-classroom rather than
 global.
 
+## Camille's shelf — BUILT
+
+The whole of Camille's December list is in: a witch's hat, a rat, a toad, a cat
+and a collectible owl; six pairs of collectible earrings across two piercings;
+a cauldron; and the three on the top shelf — the Magician's Daily, the Magic
+Map and the Invisibility Cloak at 20,000 points. Mazes grow from six rooms a
+side to nine with the same gates and the same exit gate. `CLAUDE.md` has the
+mechanisms; `shelftest.mjs` has the invariants.
+
+What is left on it:
+
+- **The cloak has never been worn by a real player.** Nobody in this household
+  is near twenty thousand points yet, so the locked card is the only part of it
+  a child has actually seen. Worth watching the first time it opens.
+- **The rune price on slipping past is a guess.** Two at apprentice rising to
+  ten at legendary, free in the cloak. If encounters start being skipped every
+  time, or never, that is the number to move — not the encounter.
+- **The Daily's pools are short.** Twelve items and fifteen headlines, halved
+  again by the odd/even rule that keeps consecutive days apart, so a regular
+  reader sees the same story about once a fortnight. Adding more is pure data
+  and needs no code; see the rule at the top of `src/game/daily.js` first.
+- **Nothing says the maze got bigger.** `nextRoomAt()` exists and the castle
+  does not call it. A line somewhere — "the walls are further apart than they
+  were" — would turn an invisible change into a reward.
+
 ## Account recovery — BUILT, and deliberately quiet
 
 Designed and implemented; see **`docs/recovery.md`**, which replaces the

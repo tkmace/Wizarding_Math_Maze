@@ -296,7 +296,11 @@ export function drawHead(ctx, o) {
   ctx.restore()
 
   drawHairFront(ctx, R, wz, hair)
-  if (form?.hat && form.hat !== 'none') drawHat(ctx, R, wiz, form.hat, robe, trim, t)
+  // The Witch's Hat is the one trinket that replaces rather than adds: worn, it
+  // stands the form's own hat down. Two hats is not a look, and drawing it in
+  // the trinket layer instead would put a brim over a brim.
+  const hatKind = trinkets?.includes('witchhat') ? 'witch' : form?.hat
+  if (hatKind && hatKind !== 'none') drawHat(ctx, R, wiz, hatKind, robe, trim, t)
 
   // What she bought herself, over the top of what she was given. A headband
   // goes over hair and a pendant hangs over a collar, so this is last.
@@ -1030,7 +1034,7 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t) {
   // How far the shadow reaches is a property of the hat, not a constant: a wide
   // brim shades most of a face, a crown shades almost nothing, and a hood casts
   // its own shadow a few hundred lines down and does not want a second one.
-  const cast = { wide: 1.42, pointed: 1, horned: 1.06, crown: 0.72, hood: 0 }[kind] ?? 1
+  const cast = { wide: 1.42, witch: 1.5, pointed: 1, horned: 1.06, crown: 0.72, hood: 0 }[kind] ?? 1
   if (cast > 0) {
     shadeOver(ctx, () => {
       ctx.beginPath()
@@ -1188,7 +1192,26 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t) {
     ctx.restore()
   }
 
-  if (kind === 'wide') {
+  if (kind === 'witch') {
+    // A witch's hat is the wide hat's brim with a far taller crown that LEANS.
+    // The lean is the whole character of it: a tall cone standing straight up
+    // is a wizard's hat, and the same cone with its point carried off to one
+    // side has been slept in. Nothing new is drawn here — brim, crown and band
+    // already take the numbers that say which hat this is.
+    brim(R * 3.9, R * 0.19); crown(R * 2.45, R * 1.72, R * 0.62); band(R * 1.72)
+    // A buckle rather than a star, because the star belongs to the wide hat and
+    // two hats wearing the same ornament are one hat in two shapes.
+    ctx.save()
+    const bx = R * 0.1, by = brimY - R * 0.3
+    ctx.fillStyle = shade(trim, -0.1)
+    ctx.fillRect(bx - R * 0.17, by - R * 0.17, R * 0.34, R * 0.34)
+    ctx.fillStyle = shade(col, -0.3)
+    ctx.fillRect(bx - R * 0.08, by - R * 0.08, R * 0.16, R * 0.16)
+    ctx.strokeStyle = rgba('#ffffff', 0.4)
+    ctx.lineWidth = R * 0.035
+    ctx.strokeRect(bx - R * 0.17, by - R * 0.17, R * 0.34, R * 0.34)
+    ctx.restore()
+  } else if (kind === 'wide') {
     brim(R * 3.5, R * 0.17); crown(R * 1.5, R * 1.85, R * 0.1); band(R * 1.85)
     star(R * 0.06, brimY - R * 1.52, R * 0.42)
   } else if (kind === 'hood') {

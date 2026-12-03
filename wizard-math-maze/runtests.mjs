@@ -29,6 +29,8 @@ const TESTS = [
   { name: 'progresstest', needs: 'pure' },
   { name: 'recoverytest', needs: 'pure' },
   { name: 'migratetest', needs: 'pure' },
+  { name: 'collecttest', needs: 'pure' },
+  { name: 'shelftest', needs: 'pure' },
 
   { name: 'looktest', needs: 'served' },
   { name: 'picktest', needs: 'served' },
