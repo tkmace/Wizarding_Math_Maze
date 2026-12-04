@@ -23,7 +23,7 @@ import Hint from './Hint.jsx'
  * miss — the caller closes it either way — and "step back" becomes an honest
  * way of saying she does not know this one.
  */
-export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = false, onCorrect, onWrong, onSpendStone, onStepBack }) {
+export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = false, since, onCorrect, onWrong, onSpendStone, onStepBack }) {
   // Two panels side by side need roughly 840px. That's an iPad in either
   // orientation and any laptop; a phone keeps the single panel it had.
   const [roomy, setRoomy] = useState(
@@ -42,7 +42,11 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
   const [shake, setShake] = useState(false)
   const [showHint, setShowHint] = useState(false)
   const [elapsed, setElapsed] = useState(0)
-  const startRef = useRef(performance.now())
+  // `since` is when this DOOR was first opened, which is not the same as when
+  // this panel appeared — see the note at the door in App.jsx. Without it the
+  // clock restarted every time the panel mounted, and stepping out to think
+  // was worth a quick-recall bonus.
+  const startRef = useRef(since ?? performance.now())
   const openedAt = useRef(performance.now())
   const inputRef = useRef(null)
   // The window travels on the question (Wizard's Sense gives each operation its
@@ -54,13 +58,13 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
   // Reset for each new door.
   useEffect(() => {
     setAns(''); setShowHint(false); setElapsed(0)
-    startRef.current = performance.now()
+    startRef.current = since ?? performance.now()
     openedAt.current = performance.now()
     // Whatever was focused before this opened — the movement pad, the castle
     // button, a keypad key from the last door — must not still be listening.
     // Otherwise a later Space or Enter re-fires it behind this panel.
     try { document.activeElement?.blur?.() } catch { /* nothing focused */ }
-  }, [q.key, q.disp])
+  }, [q.key, q.disp, since])
 
   // Drive the quick-recall bar. Stops ticking once the window has closed.
   useEffect(() => {
@@ -147,6 +151,9 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
   }
 
   const fastLeft = Math.max(0, 1 - elapsed / fastMs)
+  // The window had already closed before this panel even drew, which can only
+  // mean the door was opened earlier and left. Worth a word; see below.
+  const reopened = fastLeft <= 0 && since != null && performance.now() - since > fastMs
   const hintFree = q.wrongs >= 2
 
   return (
@@ -228,6 +235,13 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
           ) : fastLeft > 0 ? (
             <span style={{ color: C.gold, fontSize: 10, fontWeight: 900, letterSpacing: 1 }}>
               ⚡ QUICK BONUS ACTIVE
+            </span>
+          ) : reopened ? (
+            // Said out loud, or the bonus just silently stops arriving and the
+            // obvious conclusion is that the game is broken. A fact about the
+            // door, in the castle's voice — not a word about what she did.
+            <span style={{ color: C.faint, fontSize: 10.5, fontWeight: 800, lineHeight: 1.3 }}>
+              ⏳ This door has been open a while — the quick bonus has run down.
             </span>
           ) : null}
         </div>

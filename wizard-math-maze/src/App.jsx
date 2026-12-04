@@ -293,8 +293,30 @@ export default function App() {
     if (cell === undefined || cell === WALL) return
 
     if (cell === DOOR) {
-      const q = maze.dq[cellKey(nr, nc)]
-      if (q) { setDoorQ(q); setDoorCell({ row: nr, col: nc }); teach('door') }
+      const dk = cellKey(nr, nc)
+      const q = maze.dq[dk]
+      if (q) {
+        // The quick-recall clock belongs to the DOOR, not to the panel that
+        // shows it. Camille found the hole in about a week: open a door, copy
+        // the sum onto the scratch pad, step back out, work it out at leisure,
+        // walk in again and type the answer in two seconds for the bonus.
+        //
+        // It was not just free points. `fast` also drives the biggest step of
+        // the Wizard's Sense climb (SKILL_UP_FAST), so a child who did this
+        // would have been pushed up the difficulty ladder on answers she had
+        // taken minutes over — the adaptive system's one job is to believe
+        // what it measures, and this was feeding it fiction.
+        //
+        // The fix is to remember when the door was FIRST opened and let the
+        // hourglass keep running while she is away. Not "no bonus on a second
+        // visit": stepping out for a second and coming straight back is still
+        // fast, and should still count. Leaving to think about it is not, and
+        // now it reads as what it is — a slow answer, which costs her nothing
+        // except the bonus she did not earn.
+        if (!maze.openedAt) maze.openedAt = {}
+        if (!maze.openedAt[dk]) maze.openedAt[dk] = performance.now()
+        setDoorQ(q); setDoorCell({ row: nr, col: nc }); teach('door')
+      }
       return
     }
 
@@ -925,6 +947,7 @@ export default function App() {
           key={doorCell ? `${doorCell.row},${doorCell.col}` : 'door'}
           q={doorQ} stones={profile.stones || 0}
           swiftMs={perks.swift}
+          since={doorCell ? maze?.openedAt?.[cellKey(doorCell.row, doorCell.col)] : undefined}
           bigKeypad={profile.settings?.bigKeypad}
           onCorrect={onCorrect}
           onWrong={onWrong}

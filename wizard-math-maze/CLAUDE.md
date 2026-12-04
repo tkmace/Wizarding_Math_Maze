@@ -204,6 +204,28 @@ Three mechanisms that are easy to miss:
   for, because a locked thing with no stated condition is a thing that might
   never open.
 
+## The quick-recall clock belongs to the door
+
+Not to the panel that shows it. `maze.openedAt[cell]` records when a door was
+FIRST opened and `MathDoor` takes it as `since`; the hourglass keeps running
+while she is somewhere else.
+
+Camille found the hole in about a week: open a door, copy the sum onto the
+scratch pad, step back out, work it out at leisure, walk in again and type the
+answer in two seconds. The clock restarted on every mount, so "I thought about
+it for four minutes" scored as "I knew it".
+
+It was never only about points. `fast` drives `SKILL_UP_FAST`, the biggest
+step of the Wizard's Sense climb, so the exploit was feeding the adaptive
+system answers she had taken minutes over — and the one thing that system has
+to be able to do is believe what it measures.
+
+The fix is a running clock and NOT "no bonus on a second visit", which is the
+tempting one-line version. Stepping out for a second and coming straight back
+is still fast and must still count: a child who mis-taps, or wants the scratch
+pad, or changes her mind twice, has not done anything. `clocktest.mjs` asserts
+both halves, and the second one is the one a future simplification will break.
+
 ## Encounters, and the three ways out
 
 A creature interrupts without being asked for, so the card always offers all
