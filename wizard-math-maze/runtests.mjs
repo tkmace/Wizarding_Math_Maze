@@ -37,6 +37,7 @@ const TESTS = [
   { name: 'nestflow', needs: 'served' },
   { name: 'coachtest', needs: 'served' },
   { name: 'keytest', needs: 'served' },
+  { name: 'clocktest', needs: 'served' },
   { name: 'shoptest', needs: 'served' },
   { name: 'buytest', needs: 'served' },
   { name: 'enctest2', needs: 'served' },
