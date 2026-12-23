@@ -56,7 +56,7 @@ and reports. It finds Chromium from `PLAYWRIGHT_BROWSERS_PATH` or Playwright's
 own install; `WMM_CHROME` overrides. Screenshots land in `.shots/` (gitignored),
 or `WMM_SHOTS`.
 
-CI runs `test:fast` on every pull request and uploads the screenshots.
+CI runs `test:fast` on every push to `main` and uploads the screenshots.
 
 The scripts NOT in the suite — `*shot.mjs`, `*sheet.mjs` — exist to be looked
 at rather than to pass. A run that cannot fail is not a test.
@@ -74,8 +74,12 @@ children by name.
 
 ## Working on it
 
-Branch, PR, merge — even when it's obvious, because two people pushing to `main`
-from two machines will collide eventually. Commit messages here carry the
+Commit straight to `main`. There is one developer, so a branch and a pull
+request per change was ceremony with nobody on the other side of it. Two things
+carry the weight instead: `npm run test:fast` before every commit, and
+`git fetch` before starting, because the usual mess here is a local `main` that
+is behind. Pushing deploys to a site real children use, so mind the hour. If a
+second person ever joins, go back to branches. Commit messages here carry the
 reasoning, not just the change: most of the useful history is in *why* something
 was wrong, and the code comments do the same job. Please keep both habits.
 

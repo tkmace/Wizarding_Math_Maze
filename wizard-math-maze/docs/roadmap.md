@@ -193,4 +193,4 @@ second and achieving the first by accident.
   it. Still sitting there as `tkmace's Project`, status INACTIVE — a two-click
   job in the Supabase dashboard, and not one an assistant should do for you.
 - **`v4test` and `full` take minutes each.** They are excluded from
-  `test:fast` and CI. Worth splitting into something that can run on every PR.
+  `test:fast` and CI. Worth splitting into something that can run on every push.

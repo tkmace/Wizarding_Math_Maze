@@ -8,8 +8,8 @@ The one-sentence version of how it all fits together:
 
 > **git** tracks history, **GitHub** hosts it and adds pull requests,
 > **Actions** runs things on a throwaway Linux box, **npm** installs and runs
-> this project on that box, and the result comes back as a **check** that the
-> **ruleset** on `main` is waiting for.
+> this project on that box, and the result comes back as a **check** on the
+> commit that was pushed to `main`.
 
 ---
 
@@ -23,11 +23,12 @@ string is the front of its hash. Commits in this repo carry their reasoning,
 not just their change — see the Commits section of `CLAUDE.md`.
 
 **branch** — a movable name pointing at a commit. Making one is nearly free:
-it writes a name, it does not copy files. That is why the advice is always
-"just make a branch".
+it writes a name, it does not copy files. This project does not use them day to
+day: work is committed straight to `main`. One is still the right tool for
+something that wants a preview URL before it goes live.
 
-**`main`** — the branch that is the real state of the project. Protected here;
-see *ruleset*.
+**`main`** — the branch that is the real state of the project. Pushing to
+it deploys. Lightly protected; see *ruleset*.
 
 **checkout** — switch the working files to a branch. Real consequence: on
 `claude/ci-suite` the file `.github/workflows/test.yml` exists on disk; check
@@ -46,8 +47,8 @@ branch.
 **merge** — combine one branch's commits into another.
 
 **merge conflict** — the same lines changed on both sides, so git refuses to
-guess and marks the spot for a human. Short-lived branches are how you mostly
-avoid these.
+guess and marks the spot for a human. Fetching before
+you start is how you mostly avoid these.
 
 ## GitHub — the website, not git
 
@@ -58,13 +59,13 @@ it.
 a page where automation can run and people can comment first. The name is
 historical and reads backwards: "please pull my branch in".
 
-**check** — a pass/fail result reported onto a PR by something automated.
+**check** — a pass/fail result reported onto a commit by something automated.
 This repo has exactly one, named `suite`.
 
-**ruleset** — conditions a branch enforces. On `main`: changes arrive by pull
-request, `suite` must be green, no force pushes, no deleting the branch. It
-applies to everyone including the repo owner, which is the point — it caught
-the very commit that added it.
+**ruleset** — conditions a branch enforces. On `main`: no force pushes
+and no deleting the branch, for everyone including the repo owner. It used to
+require a pull request and a green `suite` as well; those went when the project
+turned out to have one developer.
 
 **artifact** — files a CI run saves for downloading afterwards. Here, the
 contents of `.shots/`, so a failed run can be *looked at* rather than guessed
@@ -98,8 +99,9 @@ and install everything from scratch.
 
 **why the check is called `suite`** — because that is the job's id. GitHub
 names the check after the job. It is not a built-in term, and the ruleset
-matches the string literally: rename the job without changing the ruleset and
-PRs wait forever for a check that never arrives.
+used to match the string literally. Anything else that waits on the check by
+name would do the same: rename the job and it waits forever for a check that
+never arrives.
 
 ## Node and npm
 

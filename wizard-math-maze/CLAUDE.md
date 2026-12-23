@@ -186,6 +186,21 @@ fictional number buys a real wizard the largest maze in the game.
 
 ## Commits
 
+**Straight to `main`, no branch and no pull request.** One developer, so the
+branch step was guarding against a collision that could not happen. What
+replaced it is not nothing:
+
+- `npm run test:fast` is green BEFORE the commit. CI runs the same suite on the
+  push, which is after the fact.
+- `git fetch`, then compare `HEAD` with `origin/main`, before starting. A local
+  `main` that has fallen behind is the mistake that actually happens here.
+- A push deploys to a site real children play. Say so before suggesting one,
+  and never force-push.
+- Rolling back on Vercel's Hobby plan reaches ONE deployment back, and turns
+  off automatic deploys until something is promoted again. It does not undo
+  anything `migrate()` already wrote to a profile. A change to `storage.js`,
+  `sync.js` or `api/` deserves more care than "we can roll it back" suggests.
+
 Messages explain *why*, and are often several paragraphs. That is deliberate —
 most of the useful history in this repo is the reasoning behind a fix, and a
 one-line "fix beard" would have thrown away the interesting part (that
