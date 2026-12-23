@@ -1,6 +1,6 @@
-# The suite, on every pull request.
+# The suite, on every push to main.
 #
-# Worth having with two people on a repo that has no unit tests at all: every
+# Worth having on a repo that has no unit tests at all: every
 # check here drives the real built app in a real browser, so if something is
 # green the thing actually works rather than a mock of it does.
 #
@@ -14,6 +14,8 @@
 name: tests
 
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
