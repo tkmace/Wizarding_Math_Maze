@@ -14,6 +14,7 @@
 // name becomes hours of work rather than seconds.
 
 import { makePhrase, normalisePhrase } from '../game/recovery.js'
+import { cappedStats } from './storage.js'
 
 const BASE = import.meta.env?.VITE_SYNC_URL ?? '/api'
 const ITERATIONS = 100_000
@@ -107,6 +108,7 @@ export function mergeProfiles(local, remote) {
     facts[k] = !o || (f.n || 0) >= (o.n || 0) ? f : o
   }
 
+  // Counters only ever go up, so the busier copy wins each of them.
   const stats = {}
   for (const k of new Set([...Object.keys(local.stats || {}), ...Object.keys(remote.stats || {})])) {
     stats[k] = Math.max(local.stats?.[k] || 0, remote.stats?.[k] || 0)
@@ -115,7 +117,12 @@ export function mergeProfiles(local, remote) {
   return {
     ...base,
     facts,
-    stats,
+    // ...except playMs, which is the one stat that can legitimately be
+    // CORRECTED downwards, and so is the one stat `Math.max` gets wrong. The
+    // cap was applied on load and then undone here on every login, because
+    // the stale figure in the cloud always won the max. Re-capping after the
+    // merge is what makes the repair stick. See `cappedStats`.
+    stats: cappedStats(stats),
     // A rank pick and a rune purchase are both permanent, so neither copy may
     // lose one. Where both devices picked at the SAME rank, the busier copy wins.
     chosen: { ...(other.chosen || {}), ...(base.chosen || {}) },

@@ -103,6 +103,7 @@ function successAt(cap, level, op = 'addition') {
 console.log('1. it lands near where it should, and errs on the kind side')
 console.log(`   ${'comfy to'.padStart(9)} ${'fair'.padStart(6)} ${'placed'.padStart(7)} ${'error'.padStart(7)} ${'gets right'.padStart(11)} ${'questions'.padStart(10)}`)
 const FLOOR = 0.02
+const placed = []
 for (const cap of [6, 12, 25, 60, 150]) {
   const fair = fairPlacement(cap)
   const runs = Array.from({ length: 1200 }, () => run(cap))
@@ -115,8 +116,25 @@ for (const cap of [6, 12, 25, 60, 150]) {
   // down straight away — but a third means every other door is a wall.
   const harsh = est.filter(e => successAt(cap, e) < 0.35).length / est.length
   console.log(`   ${String(cap).padStart(9)} ${fair.toFixed(2).padStart(6)} ${m.toFixed(2).padStart(7)} ${((m - fair >= 0 ? '+' : '') + (m - fair).toFixed(2)).padStart(7)} ${(rate * 100).toFixed(0).padStart(10)}% ${mean(qs).toFixed(1).padStart(10)}`)
-  check(`  cap ${cap}: within 0.12 of a fair placement`, Math.abs(m - fair) <= 0.12, `off by ${(m - fair).toFixed(3)}`)
-  check(`  cap ${cap}: finishes inside the budget`, mean(qs) <= 14, `${mean(qs).toFixed(1)} questions`)
+  // Asymmetric on purpose, and it used to be a symmetric 0.12 either way.
+  //
+  // That band contradicted the design the moment SHADE went to 0.11: the whole
+  // argument for shading is that the two directions do not cost the same, so a
+  // bound that treats them the same is measuring the wrong thing. It is TIGHTER
+  // now in the direction that can hurt a child — 0.06 above fair, where it used
+  // to allow 0.12 — and loose below, where being wrong is free and intended.
+  //
+  // Loose, not absent. A placement that simply dumped everyone on the floor
+  // would sail through the two checks below (she gets everything right, nobody
+  // is badly misplaced) and be useless, so the low side is still bounded, and
+  // the ordering check after this loop is what stops the staircase quietly
+  // becoming a constant.
+  check(`  cap ${cap}: never placed above a fair placement`, m - fair <= 0.06,
+    `${(m - fair).toFixed(3)} above fair`)
+  check(`  cap ${cap}: and not so far below it that the measuring was pointless`,
+    fair - m <= 0.25, `${(fair - m).toFixed(3)} below fair`)
+  check(`  cap ${cap}: finishes inside the budget`, mean(qs) <= 10, `${mean(qs).toFixed(1)} questions`)
+  placed.push({ cap, m })
   if (fair > 0.1) {
     check(`  cap ${cap}: her first maze is one she can do`, rate >= 0.55, `${(rate * 100).toFixed(0)}% right at the placed level`)
     check(`  cap ${cap}: seldom badly misplaced`, harsh <= 0.10, `${(harsh * 100).toFixed(1)}% of children`)
@@ -132,6 +150,14 @@ for (const cap of [6, 12, 25, 60, 150]) {
   }
 }
 
+// The staircase has to still be a staircase. Every check above is satisfied by
+// a placement that ignores the child and returns a small constant — it would be
+// kind, it would be fast, and it would be a lie. This is the one assertion that
+// says the number it hands back is about HER.
+check('a stronger child is placed higher than a weaker one',
+  placed.every((p, i) => i === 0 || p.m > placed[i - 1].m + 0.05),
+  placed.map(p => `${p.cap}:${p.m.toFixed(2)}`).join(' '))
+
 console.log('\n2. the extremes do not break it')
 const floor = Array.from({ length: 400 }, () => run(0).skill.addition)
 check('a child who gets nothing right lands at the bottom', mean(floor) < 0.12, mean(floor).toFixed(3))
@@ -141,8 +167,18 @@ check('nobody is ever placed outside 0..1', [...floor, ...ceil].every(v => v >= 
 
 console.log('\n3. it stops early rather than spending the whole budget')
 const one = Array.from({ length: 1200 }, () => run(20).asked)
-check(`typically ${mean(one).toFixed(1)} questions of a possible ${attuneLength(['addition']).max}`, mean(one) < 13, mean(one).toFixed(1))
+// Nine, not thirteen. The ceremony is the first thing a new wizard meets, and
+// the length is now a thing this suite defends rather than merely reports —
+// the shortening cost real placement accuracy and was paid for with SHADE, so
+// a later change that quietly adds questions back has undone a trade without
+// knowing it.
+check(`typically ${mean(one).toFixed(1)} questions of a possible ${attuneLength(['addition']).max}`, mean(one) < 9, mean(one).toFixed(1))
 check('and never more than the budget', Math.max(...one) <= attuneLength(['addition']).max)
+// A four-operation ceremony is the long one, and it is the one a child is
+// least likely to sit through. It was 32 questions.
+check('four operations stay under twenty-five questions',
+  attuneLength(['addition', 'subtraction', 'multiplication', 'division']).max <= 25,
+  `${attuneLength(['addition', 'subtraction', 'multiplication', 'division']).max} max`)
 
 console.log('\n4. several operations are measured separately')
 const multi = run(20, ['addition', 'multiplication'])

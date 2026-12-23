@@ -75,6 +75,37 @@ export function blankProfile(name, passcode) {
  * that rank, so she keeps wearing something she recognises rather than being
  * silently demoted to the starter robe.
  */
+/**
+ * Repair the time a tablet spent sitting on a table.
+ *
+ * `playMs` counted wall-clock from the moment a maze opened, so a maze left on
+ * screen overnight charged the child twenty-four hours of "play". The writer
+ * was capped at half an hour per maze once that was found, but the TOTALS
+ * already banked were never repaired.
+ *
+ * Half an hour per maze cleared is an upper bound rather than a guess — it is
+ * the same cap the writer now enforces — so this only ever reduces, and a
+ * profile whose number is already honest passes through untouched.
+ *
+ * Exported because capping it in ONE place does not work, and three weeks of
+ * live data proved it. The repair ran in `migrate()` on load; `mergeProfiles`
+ * then took `Math.max` of every stat across the local and cloud copies, so the
+ * corrected 5.5 hours lost to the stale 24.1 hours sitting in the database and
+ * the bad number was back before the castle had finished drawing. A value that
+ * can legitimately go DOWN cannot be merged by max, and a repair that runs
+ * before a merge has not run at all.
+ *
+ * It matters more than it used to: `mazeRooms()` reads playMs, so a wizard
+ * carrying a fictional twenty-four hours is handed the largest maze in the
+ * game on the strength of it.
+ */
+export function cappedStats(stats) {
+  const ms = stats?.playMs
+  if (!Number.isFinite(ms) || ms <= 0) return stats
+  const ceiling = Math.max(0, stats?.mazesCleared || 0) * 30 * 60 * 1000
+  return ms > ceiling ? { ...stats, playMs: ceiling } : stats
+}
+
 export function migrate(p) {
   const base = blankProfile(p.name || 'Wizard', p.passcode || '0000')
   const out = {
@@ -118,25 +149,8 @@ export function migrate(p) {
 
   if (!Array.isArray(out.settings.ops) || !out.settings.ops.length) out.settings.ops = ['addition']
 
-  // Repair the time a tablet spent on a table.
-  //
-  // `playMs` counted wall-clock from the moment a maze opened, so a maze left
-  // on screen overnight charged the child twenty-four hours of "play". The
-  // writer was capped at half an hour per maze once that was found, but the
-  // TOTALS already banked were never repaired — the live data has wizards
-  // carrying 1,490 minutes against five mazes, which is not a measurement of
-  // anything.
-  //
-  // Capped here rather than only in the database because the database is not
-  // where it lives: every device holds its own copy, and the next sync from a
-  // device still carrying the old number would simply put it back. The cap is
-  // the same half hour per maze the writer now enforces, so it is an upper
-  // bound rather than a guess, and it only ever reduces.
-  const ms = out.stats?.playMs
-  if (Number.isFinite(ms) && ms > 0) {
-    const ceiling = Math.max(0, out.stats?.mazesCleared || 0) * 30 * 60 * 1000
-    if (ms > ceiling) out.stats = { ...out.stats, playMs: ceiling }
-  }
+  // Repair the time a tablet spent on a table — see `cappedStats`.
+  out.stats = cappedStats(out.stats)
 
   if ((p.v || 0) < 4) {
     const mapped = mapLegacySkin(p.equippedSkin)

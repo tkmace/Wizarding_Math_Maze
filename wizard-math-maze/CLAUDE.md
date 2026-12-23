@@ -150,8 +150,19 @@ Two mechanisms, easy to confuse:
 - **The Attunement** (`attunement.js`) — a staircase that *searches*. Up on
   success, down on failure, step shrinks at each reversal, estimate is the mean
   of the last three reversals, shaded down by `SHADE` because being placed low
-  costs nothing and being placed high costs everything. Settles in ~10-12
+  costs nothing and being placed high costs everything. Settles in ~8-9
   questions. A Quick Tuning is the same engine on one operation.
+
+  **Its length and `SHADE` are one setting, not two.** The ceremony was cut
+  from ~11 questions to ~8 because it is the first thing a new wizard meets,
+  and a shorter staircase is a NOISIER one — not biased, just less sure, with
+  the spread growing in both directions. `SHADE` went 0.05 → 0.11 to pay for
+  it, which trades a tail that hurts (placed too high) for one that costs
+  nothing (placed too low, and back up within one maze at 0.045 per correct
+  answer). Shortening it again without touching `SHADE` would hand back the
+  accuracy and keep none of the kindness. `attunetest.mjs` now defends the
+  length as well as the placement, and its error bound is deliberately
+  asymmetric: tight above a fair placement, loose below.
 
 If you change either, run `attunetest.mjs` — it simulates children of known
 ability and checks the placement lands near the truth and errs low.
@@ -162,6 +173,16 @@ ability and checks the placement lands near the truth and errs low.
 one forward. **Add a field there with a default, never assume it exists.** Live
 profiles belong to real children and cannot be reset. Anything read from a
 profile needs a fallback (`profile.trinkets || []`).
+
+**A repair that runs before a merge has not run.** `mergeProfiles` in
+`sync.js` combines the local and cloud copies by taking `Math.max` of every
+stat, which is right for counters and wrong for anything that can be
+CORRECTED. The playMs cap shipped inside `migrate()`, ran on load, and was
+undone a moment later by the stale figure in the database — on every login,
+for three weeks, until the live data showed a wizard still carrying 24.1 hours
+against 11 mazes. `cappedStats()` is now exported and applied on both sides.
+It matters more than it reads: `mazeRooms()` takes playMs as input, so a
+fictional number buys a real wizard the largest maze in the game.
 
 ## Commits
 
