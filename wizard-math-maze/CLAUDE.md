@@ -153,9 +153,18 @@ Three things that are easy to get wrong:
 Two mechanisms, easy to confuse:
 
 - **Wizard's Sense** (`curriculum.js`) — the slow per-operation climb during
-  normal play, 0.045 per correct answer. It is a *learning* rate, tuned not to
+  normal play, 0.034 per correct answer and 0.052 for a quick one. It is a *learning* rate, tuned not to
   overwhelm. There is a beginner ceiling (`warmCap`) that stops a new player
   being launched upward by a lucky streak.
+  **It only believes what it has seen.** Three rules in `recordAnswer`, all of
+  them from live data. A right answer carries her no further than just past the
+  level of the sum itself (`q.proves`), so easy sums on a fixed level cannot
+  lift her to Legendary. A right answer that took more than three times the
+  quick window barely counts, because that is a child AT her level. And sums
+  made easier on purpose are marked `gentle` and prove nothing. Before this,
+  easy sums and hard-won ones had both been carrying wizards to the top of the
+  scale. `settledSkill` in `warmup.js` put the stored levels right,
+  once per profile, on the way in.
 - **The Attunement** (`attunement.js`) — a staircase that *searches*. Up on
   success, down on failure, step shrinks at each reversal, estimate is the mean
   of the last three reversals, shaded down by `SHADE` because being placed low
@@ -270,6 +279,25 @@ tempting one-line version. Stepping out for a second and coming straight back
 is still fast and must still count: a child who mis-taps, or wants the scratch
 pad, or changes her mind twice, has not done anything. `clocktest.mjs` asserts
 both halves, and the second one is the one a future simplification will break.
+
+## Warming up, and being stuck
+
+`src/game/warmup.js`. Written for a child who freezes when it is too hard, and
+who presses the big button without reading what is set.
+
+- **After a break of four days, two mazes start gently** (`profile.warm`, counted
+  down when a maze is finished). Doors nearest the way in are easiest and the far
+  ones are at her own level. Creatures ease off too. It works on a fixed level as
+  well, because the child who needs it most is not the one who changes settings.
+- **Getting stuck eases the doors still ahead, in THIS maze** (`easeMaze`). Every
+  sum is chosen when the maze is made, so Wizard's Sense backing off used to do
+  nothing until the next one. Two misses at a door, or half a minute looking at
+  it and walking away, brings the unopened ones down a step and lowers the exit
+  gate in proportion.
+- **Nobody is told, ever.** No card, no line, no icon. "We made it easier for
+  you" is an insult to the child it is meant to help.
+
+`warmtest.mjs` has the rules, and `stucktest.mjs` has them in the real app.
 
 ## Encounters, and the three ways out
 

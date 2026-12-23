@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { genMaze, revealFrom, fogDepth, ROOMS_MIN, WALL, PATH, DOOR, END, FACING_DELTA, cellKey } from './game/maze.js'
+import { genMaze, easeMaze, revealFrom, fogDepth, ROOMS_MIN, WALL, PATH, DOOR, END, FACING_DELTA, cellKey } from './game/maze.js'
 import { recordAnswer } from './game/curriculum.js'
 import { roundPts, SENSE } from './game/math.js'
+import { warmUp, gentler, warmth, STUCK_MS } from './game/warmup.js'
 import { trinketById, buyTrinketState, ownsTrinket, wearList, variantKey, worn } from './game/trinkets.js'
 import { formById, rankFor, pendingRanks, activePerks, buyState, STARTER } from './game/skins.js'
 import { encounterAt, holdEncounter, releaseEncounter, encounterReward, duelIsTimed } from './game/encounters.js'
@@ -164,9 +165,12 @@ export default function App() {
     // with now, and the gap since her last visit is the only evidence that she
     // has been away at all.
     const gift = welcomeBack(p)
+    // Here rather than in migrate(), because this runs after the cloud copy has
+    // been merged in, and a repair that runs before a merge has not run at all.
+    const ready = warmUp(p, gift)
     const next = gift
-      ? { ...p, totalPoints: (p.totalPoints || 0) + gift.points, awayGiftAt: gift.at }
-      : p
+      ? { ...ready, totalPoints: (p.totalPoints || 0) + gift.points, awayGiftAt: gift.at }
+      : ready
     setWelcome(gift)
     commit(next)
     setOps(new Set(next.settings?.ops?.length ? next.settings.ops : ['addition']))
@@ -268,6 +272,12 @@ export default function App() {
     setPopup({ text, k: Date.now(), long: ms >= 2200 })
     setTimeout(() => setPopup(null), ms)
   }, [])
+
+  // Creatures warm up too: an easy first corridor with a full-strength duel in it
+  // would not be one, and at the gentler level the duel's clock usually stays off.
+  const meet = useMemo(
+    () => (profile?.warm > 0 ? gentler(diff, profile, warmth(profile.warm, 0.25)) : { diff, profile }),
+    [diff, profile])
 
   // --- Movement --------------------------------------------------------------
   const act = useCallback(action => {
@@ -377,12 +387,12 @@ export default function App() {
         // creature's clock worth a card of its own. Both are once-only, and
         // `teach` ignores whichever has already been seen.
         if (!seenTip(profileRef.current, 'encounter')) teach('encounter')
-        else if (enc.kind === 'duel' && duelIsTimed(diff, profileRef.current, ops)) teach('duelTimer')
+        else if (enc.kind === 'duel' && duelIsTimed(meet.diff, meet.profile, ops)) teach('duelTimer')
         setEffects(e => e.filter(x => x.start !== start))
       }, AMBUSH_MS)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doorQ, encounter, maze, profile, commit, say, teach, diff, ops])
+  }, [doorQ, encounter, maze, profile, commit, say, teach, meet, ops])
 
   // The movement pad repeats on hold, so it must not capture `act` from the
   // render where the hold began — the maze can change underneath it.
@@ -406,7 +416,7 @@ export default function App() {
         playMs: (prev.stats?.playMs || 0)
           + Math.min(30 * 60 * 1000, Date.now() - runRef.current.startedAt),
       }
-      const next = { ...prev, stats }
+      const next = { ...prev, stats, warm: Math.max(0, (prev.warm || 0) - 1) }
       saveProfile(next)
       if (syncEnabled()) cloudPush(next)
       return next
@@ -481,6 +491,7 @@ export default function App() {
     const cell = doorCell
     if (!cell) return
     sfx.again()
+    if (doorQ.wrongs + 1 >= 2) setMaze(m => easeMaze(m, profile, cellKey(cell.row, cell.col)))
     setDoorQ(prev => {
       if (!prev) return prev
       // How much a miss costs is a perk — a forgiving form keeps more of it.
@@ -504,7 +515,21 @@ export default function App() {
     })
     setRun(r => ({ ...r, answered: r.answered + 1 }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doorCell, doorQ, perks])
+  }, [doorCell, doorQ, perks, profile])
+
+  /**
+   * Walking away from a door she has been looking at for a while, without an
+   * answer, is the other way of being stuck — the quiet one. A quick look and
+   * out again is just choosing a different door.
+   */
+  const stepBack = useCallback(() => {
+    if (doorCell) {
+      const k = cellKey(doorCell.row, doorCell.col)
+      const at = maze?.openedAt?.[k]
+      if (at && performance.now() - at > STUCK_MS) setMaze(m => easeMaze(m, profile, k))
+    }
+    setDoorQ(null); setDoorCell(null)
+  }, [doorCell, maze, profile])
 
   /**
    * An encounter is over. Its answers are real practice, so they go through the
@@ -934,7 +959,7 @@ export default function App() {
       {encounter && profile && (
         <Encounter
           kind={encounter.kind} creature={encounter.creature}
-          ops={ops} diff={diff} profile={profile} form={form}
+          ops={ops} diff={meet.diff} profile={meet.profile} form={form}
           appearance={profile.appearance}
           onDone={endEncounter}
         />
@@ -952,7 +977,7 @@ export default function App() {
           onCorrect={onCorrect}
           onWrong={onWrong}
           onSpendStone={spendStone}
-          onStepBack={() => { setDoorQ(null); setDoorCell(null) }}
+          onStepBack={stepBack}
         />
       )}
 

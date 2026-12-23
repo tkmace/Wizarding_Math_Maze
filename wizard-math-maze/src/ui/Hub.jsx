@@ -125,6 +125,21 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
       {/* Into the maze — the thing she came here to press. */}
       <button className="bh" onClick={onStart} style={btn('gold', { width: '100%', fontSize: 19, minHeight: 58 })}>
         Enter the Maze! 🗝️
+        {/* What is behind it, in symbols, on the one button that always gets
+            pressed. The choices are further down the page and stay set from
+            last time, so a child who taps this first — most of them — used to
+            find out what she had picked at her first door. */}
+        <span style={{ display: 'flex', justifyContent: 'center', gap: 7, marginTop: 6 }}>
+          {OPS.filter(o => ops.has(o.key)).map(o => (
+            // A sum with the numbers missing, not the bare symbol: a lone × in
+            // a box on a button is how every app in the world says "close".
+            <span key={o.key} aria-label={o.label} style={{
+              height: 28, padding: '0 9px', borderRadius: 9, background: '#14123a', color: o.color,
+              border: `2px solid ${o.color}`, display: 'flex', alignItems: 'center', gap: 5,
+              fontSize: 20, lineHeight: 1, fontWeight: 900, fontFamily: sans,
+            }}><i style={blankStyle} />{o.rune}<i style={blankStyle} /></span>
+          ))}
+        </span>
       </button>
 
       {/* Wardrobe + look */}
@@ -296,6 +311,8 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
     </div>
   )
 }
+
+const blankStyle = { width: 11, height: 13, borderRadius: 3, background: '#ffffffd0' }
 
 const linkStyle = {
   background: 'none', border: 'none', color: C.faint,

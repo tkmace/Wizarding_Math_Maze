@@ -17,21 +17,34 @@ export const opByKey = k => OPS.find(o => o.key === k) || OPS[0]
 // --- Fixed difficulty tiers ---------------------------------------------------
 // `fastMs` is the quick-recall bonus window — generous, so a slow reader is
 // never punished for reading.
+//
+// `table` is for multiplication and division only: the range of the SMALLER of
+// the two factors (for division, of the number she divides by). One range for
+// both factors made the corner of the square the problem: Novice went up to
+// 5 x 5 and Apprentice to 6 x 6, and the live data has a six-by-something at
+// Apprentice taking a child between one and two minutes. Holding one side to
+// the friendly tables keeps the same numbers on the door and takes out only the
+// sums where both of them are big at once.
 export const TIERS = [
   { key: 'novice',     label: 'Novice',     icon: '🌿', color: '#b8f0c0', mult: 0.7, fastMs: 7000,  gate: 0.45, desc: 'Small numbers',
     // mul starts at 2, not 1. At [1,4] nearly half of all novice multiplication
     // questions contained a x1 — which is not multiplication, it is copying a
     // number down — and the mean answer was 6.3. [2,5] means every question is
-    // a real one, mean 12.3, nothing above 5x5. div keeps its 1s for now: it is
-    // the hardest operation here (weight 1.75) and has not been complained about.
+    // a real one. With the smaller factor held to 2 or 3 the hardest is 3x5.
+    // div keeps its 1s: it is the hardest operation here (weight 1.75).
+    table:  { mul: [2, 3],  div: [1, 3] },
     ranges: { add: [1, 8],    sub: [3, 12],   mul: [2, 5],  div: [1, 4]  } },
   { key: 'apprentice', label: 'Apprentice', icon: '🌱', color: '#7ee8a2', mult: 1.0, fastMs: 6000,  gate: 0.50, desc: 'Classic challenge',
+    table:  { mul: [1, 4],  div: [1, 4] },
     ranges: { add: [1, 15],   sub: [5, 20],   mul: [1, 6],  div: [1, 6]  } },
   { key: 'sorcerer',   label: 'Sorcerer',   icon: '🔥', color: '#f9ca74', mult: 1.6, fastMs: 6500,  gate: 0.60, desc: 'Numbers get serious',
+    table:  { mul: [2, 10], div: [2, 10] },
     ranges: { add: [5, 40],   sub: [10, 50],  mul: [2, 10], div: [2, 10] } },
   { key: 'archmage',   label: 'Archmage',   icon: '⚡', color: '#f78fb3', mult: 2.5, fastMs: 8000,  gate: 0.68, desc: 'Large numbers',
+    table:  { mul: [3, 12], div: [3, 12] },
     ranges: { add: [10, 80],  sub: [20, 100], mul: [3, 12], div: [3, 12] } },
   { key: 'legendary',  label: 'Legendary',  icon: '💀', color: '#ff6bff', mult: 4.0, fastMs: 11000, gate: 0.75, desc: 'Only the bravest',
+    table:  { mul: [6, 20], div: [6, 20] },
     ranges: { add: [50, 500], sub: [100, 999],mul: [6, 20], div: [6, 20] } },
 ]
 
@@ -73,11 +86,13 @@ export function senseTier(skill, op) {
   const i = Math.min(TIERS.length - 2, Math.floor(p))
   const t = p - i
   const a = TIERS[i], b = TIERS[i + 1]
-  const ra = a.ranges[short], rb = b.ranges[short]
+  const between = (ra, rb) =>
+    [Math.max(1, Math.round(lerp(ra[0], rb[0], t))), Math.max(2, Math.round(lerp(ra[1], rb[1], t)))]
   return {
     key: SENSE,
     label: SENSE_TIER.label,
-    ranges: { [short]: [Math.max(1, Math.round(lerp(ra[0], rb[0], t))), Math.max(2, Math.round(lerp(ra[1], rb[1], t)))] },
+    ranges: { [short]: between(a.ranges[short], b.ranges[short]) },
+    table: a.table[short] ? { [short]: between(a.table[short], b.table[short]) } : {},
     mult: lerp(a.mult, b.mult, t),
     fastMs: lerp(a.fastMs, b.fastMs, t),
     adaptive: true,
@@ -93,9 +108,19 @@ export function effectiveTier(diffKey, profile, op) {
   if (diffKey !== SENSE) {
     const t = tierByKey(diffKey)
     const short = opByKey(op).short
-    return { key: t.key, label: t.label, ranges: { [short]: t.ranges[short] }, mult: t.mult, fastMs: t.fastMs, adaptive: false }
+    return { key: t.key, label: t.label, ranges: { [short]: t.ranges[short] }, table: t.table, mult: t.mult, fastMs: t.fastMs, adaptive: false }
   }
   return senseTier(skillOf(profile, op), op)
+}
+
+/**
+ * Where a setting sits on the 0..1 scale Wizard's Sense uses, for one operation.
+ * The five fixed tiers are the points it slides between, so they have a place on
+ * it too: Novice 0, Apprentice 0.25, and so on up to Legendary at 1.
+ */
+export function levelOf(diffKey, profile, op) {
+  if (diffKey === SENSE) return skillOf(profile, op)
+  return TIERS.indexOf(tierByKey(diffKey)) / (TIERS.length - 1)
 }
 
 /** How much of a maze's available points the exit gate demands. */
@@ -163,11 +188,13 @@ const within = (n, [lo, hi]) => n >= lo && n <= hi
 
 /** Is this fact inside the operand ranges currently in play? */
 export function factInDifficulty(op, a, b, diffKey, profile) {
-  const r = effectiveTier(diffKey, profile, op).ranges
+  const { ranges: r, table } = effectiveTier(diffKey, profile, op)
   if (op === 'addition')       return within(a, r.add) && within(b, r.add)
   if (op === 'subtraction')    return within(a, r.sub) && b >= 1 && b <= a
-  if (op === 'multiplication') return within(a, r.mul) && within(b, r.mul)
-  return within(b, r.div) && a % b === 0 && within(a / b, r.div)
+  if (op === 'multiplication') {
+    return (within(a, table.mul) && within(b, r.mul)) || (within(b, table.mul) && within(a, r.mul))
+  }
+  return within(b, table.div) && a % b === 0 && within(a / b, r.div)
 }
 
 // --- Question builder ---------------------------------------------------------
@@ -187,6 +214,11 @@ export function buildQuestion(op, a, b, diffKey, profile) {
     key: factKey(op, a, b),
     basePts, curPts: basePts,
     fastMs: tier.fastMs,
+    // How hard this was, and the most that getting it right can prove. A sum
+    // from a fixed tier, or one made easier on purpose, says nothing about the
+    // levels above it — see recordAnswer. Null when Wizard's Sense chose it.
+    level: levelOf(diffKey, profile, op),
+    proves: diffKey !== SENSE || profile?.gentle ? levelOf(diffKey, profile, op) : null,
     wrongs: 0, hinted: false, clear: false,
   }
 }
@@ -197,12 +229,15 @@ export function genQ(ops, diffKey, profile, forced = null) {
 
   const opArr = [...ops]
   const op = opArr[Math.floor(Math.random() * opArr.length)]
-  const r = effectiveTier(diffKey, profile, op).ranges
+  const { ranges: r, table } = effectiveTier(diffKey, profile, op)
   let a, b
   if (op === 'addition')            { a = rnd(...r.add); b = rnd(...r.add) }
   else if (op === 'subtraction')    { a = rnd(...r.sub); b = rnd(1, a) }
-  else if (op === 'multiplication') { a = rnd(...r.mul); b = rnd(...r.mul) }
-  else                              { b = rnd(...r.div); a = b * rnd(...r.div) }
+  else if (op === 'multiplication') {
+    a = rnd(...table.mul); b = rnd(...r.mul)
+    if (Math.random() < 0.5) [a, b] = [b, a]      // 5 x 2 as often as 2 x 5
+  }
+  else                              { b = rnd(...table.div); a = b * rnd(...r.div) }
   return buildQuestion(op, a, b, diffKey, profile)
 }
 

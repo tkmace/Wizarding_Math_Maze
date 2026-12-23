@@ -1,6 +1,7 @@
 import { nextQuestion } from './curriculum.js'
 import { worn } from './trinkets.js'
 import { gateFraction, roundPts } from './math.js'
+import { gentler, atLevel, warmth } from './warmup.js'
 
 export const WALL = 0, PATH = 1, DOOR = 2, START = 3, END = 4
 
@@ -142,7 +143,7 @@ export function nextRoomAt(profile) {
   return grown >= HOUR_STEPS.length ? null : (POINT_STEPS[grown] ?? null)
 }
 
-export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)) {
+export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile), warm = profile?.warm || 0) {
   const R = rooms, C = rooms, H = R * 2 + 1, W = C * 2 + 1
   const g = Array.from({ length: H }, () => Array(W).fill(WALL))
   for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) g[r * 2 + 1][c * 2 + 1] = PATH
@@ -260,6 +261,8 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
 
 
 
+  if (warm > 0) warmDoors(g, dq, ops, dk, profile, warm)
+
   // "True sight": a few doors show their numbers legibly from a distance
   // instead of the usual blur. This is the Seer perk made visible.
   const doorKeys = Object.keys(dq)
@@ -271,7 +274,8 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
   // it's always reachable by construction, however many doors happened to be
   // placed — a fixed target could strand her in a maze that generated few.
   const pointsAvailable = doorKeys.reduce((s, k) => s + (dq[k].basePts || 0), 0)
-  const frac = Math.max(0.2, gateFraction(dk, profile, ops) - (perks.gate || 0))
+  const share = warm > 0 ? Math.min(0.45, gateFraction(dk, profile, ops)) : gateFraction(dk, profile, ops)
+  const frac = Math.max(0.2, share - (perks.gate || 0))
   const pointsRequired = Math.min(pointsAvailable, roundPts(pointsAvailable * frac))
 
   const seen = Array.from({ length: H }, () => Array(W).fill(false))
@@ -281,6 +285,75 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
     grid: g, dq, stones, seen,
     doorTotal: doorKeys.length,
     pointsAvailable, pointsRequired,
+  }
+}
+
+/**
+ * Make the doors nearest the way in easy, and let them grow towards her own
+ * level as she gets further from it. See game/warmup.js for when and why.
+ */
+function warmDoors(g, dq, ops, dk, profile, warm) {
+  const dist = new Map([[key(1, 1), 0]])
+  const q = [[1, 1]]
+  while (q.length) {
+    const [r, c] = q.shift()
+    for (const [dr, dc] of DIRS4) {
+      const k = key(r + dr, c + dc)
+      const cell = g[r + dr]?.[c + dc]
+      if (cell === undefined || cell === WALL || dist.has(k)) continue
+      dist.set(k, dist.get(key(r, c)) + 1)
+      q.push([r + dr, c + dc])
+    }
+  }
+  const doors = Object.keys(dq).sort((a, b) => dist.get(a) - dist.get(b))
+  const recent = []
+  doors.forEach((k, i) => {
+    const e = gentler(dk, profile, warmth(warm, i / Math.max(1, doors.length - 1)))
+    dq[k] = nextQuestion(e.profile, ops, e.diff, recent, false)
+    recent.push(dq[k].key)
+    if (recent.length > 4) recent.shift()
+  })
+}
+
+/**
+ * She is stuck: make what is still ahead of her easier, now.
+ *
+ * Every sum in a maze is chosen when the maze is made, so Wizard's Sense backing
+ * off after a miss did nothing at all until the NEXT maze — and a child who has
+ * frozen does not get to the next maze. This rewrites the doors she has not
+ * opened yet, one step down. The door in front of her is left alone (it is about
+ * to show her how), and so is any door whose sum she has already read.
+ *
+ * Once per door, so one bad door is one step. Easier doors pay less, and the
+ * exit asks for less in the same proportion, so it is never further away than it
+ * was. Nothing on screen says it happened.
+ */
+const EASE_STEP = 0.18
+
+/** The biggest number in a sum, the answer included. */
+const sizeOf = q => Math.max(q.a, q.ans)
+
+export function easeMaze(maze, profile, doorKey) {
+  if (!maze || maze.eased?.[doorKey]) return maze
+  const dq = { ...maze.dq }
+  let lost = 0
+  for (const [k, q] of Object.entries(dq)) {
+    if (k === doorKey || maze.openedAt?.[k] || q.clear || !(q.level > 0.02)) continue
+    const e = atLevel(profile, q.op, Math.max(0, q.level - EASE_STEP))
+    // Level is a range, not a promise: one step down from 2 x 1 can still draw
+    // 3 x 4. A door that would come out bigger is left exactly as it was.
+    const next = nextQuestion(e.profile, [q.op], e.diff, [], false)
+    if (sizeOf(next) >= sizeOf(q)) continue
+    dq[k] = next
+    lost += q.basePts - next.basePts
+  }
+  const had = maze.pointsAvailable || 0
+  const left = Math.max(0, had - Math.max(0, lost))
+  return {
+    ...maze, dq,
+    eased: { ...(maze.eased || {}), [doorKey]: true },
+    pointsAvailable: left,
+    pointsRequired: had > 0 ? Math.min(maze.pointsRequired, Math.round(maze.pointsRequired * left / had)) : 0,
   }
 }
 

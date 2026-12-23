@@ -35,6 +35,13 @@ const SKILL_UP       = 0.034
 const SKILL_UP_SLOW  = 0.008
 const SKILL_DOWN     = 0.052
 const SKILL_MIN      = 0.02
+// Right, but it took more than three times the quick window: she got there, and
+// getting there was work. That is a child AT her level, not one below it, so it
+// moves her barely at all. Without this the climb could not tell a sum she knew
+// from one she spent three minutes on, and it walked a child who was answering
+// correctly in ninety seconds all the way to the top of the game. She loses
+// nothing by being slow; it just stops being taken as a request for harder.
+const HARD_WON       = 3
 const SPEED_BONUS    = 0.25   // up to +25% for answering well inside the window
 
 // How high the adaptive skill is allowed to climb in the first few questions of
@@ -47,6 +54,9 @@ const SPEED_BONUS    = 0.25   // up to +25% for answering well inside the window
 // where they already are, so a returning wizard keeps her level.
 const WARM_BASE = 0.16
 const WARM_STEP = 0.042
+
+/** How far past a sum's own level a right answer to it may carry her. */
+const PROOF = 0.05
 
 /** The beginner ceiling after `plays` answers of one operation. */
 const warmCapAt = plays => WARM_BASE + WARM_STEP * plays
@@ -78,8 +88,11 @@ export const blankFact = () => ({ n: 0, right: 0, wrong: 0, box: 0, due: 0, best
  * Choose the next question. Prefers a weak, due fact that fits the operations
  * and difficulty in play; otherwise generates a fresh one. `recent` is a list of
  * fact keys to avoid, so the same problem never appears back-to-back.
+ *
+ * `reviews: false` leaves the queue alone. The queue is the sums she got WRONG,
+ * which is no way to greet somebody.
  */
-export function nextQuestion(profile, ops, diff, recent = []) {
+export function nextQuestion(profile, ops, diff, recent = [], reviews = true) {
   const facts = profile?.facts || {}
   const plays = profile?.plays || 0
   const opSet = ops instanceof Set ? ops : new Set(ops)
@@ -97,7 +110,7 @@ export function nextQuestion(profile, ops, diff, recent = []) {
       (y[1].wrong - y[1].right) - (x[1].wrong - x[1].right) ||
       x[1].due - y[1].due)
 
-  if (due.length && Math.random() < REVIEW_RATE) {
+  if (reviews && due.length && Math.random() < REVIEW_RATE) {
     // Sample from the neediest handful so the order still feels varied.
     const pool = due.slice(0, 5)
     const [key] = pool[Math.floor(Math.random() * pool.length)]
@@ -150,6 +163,7 @@ export function recordAnswer(profile, q, correct, ms, swiftBonusMs = 0) {
   let delta
   if (!correct)      delta = -SKILL_DOWN
   else if (fast)     delta = SKILL_UP_FAST
+  else if (firstTry && ms > window * HARD_WON) delta = SKILL_UP_SLOW
   else if (firstTry) delta = SKILL_UP
   else               delta = SKILL_UP_SLOW
   // An answer that comes back in a fraction of the window isn't just correct,
@@ -161,7 +175,12 @@ export function recordAnswer(profile, q, correct, ms, swiftBonusMs = 0) {
   // Ease off as it approaches the ceiling so the top tier has to be earned.
   const scaled = delta > 0 ? delta * (1 - cur * 0.50) : delta
   const warmCap = warmCapAt(opPlays[q.op])
-  const next = Math.min(1, Math.max(SKILL_MIN, cur + scaled))
+  let next = Math.min(1, Math.max(SKILL_MIN, cur + scaled))
+  // An easy sum answered right proves she can do easy sums. Every answer on a
+  // fixed level used to lift Wizard's Sense as well, with no ceiling, so a child
+  // who sat on Apprentice doing 2 x 3 arrived at Legendary without having seen
+  // one — and got it the day she tapped the button marked RECOMMENDED.
+  if (delta > 0 && q.proves != null) next = Math.min(next, Math.max(cur, q.proves + PROOF))
   // The cap holds back a climb, never a wizard: `Math.max(cur, warmCap)` means
   // it can only ever slow someone down, not send them backwards.
   skill[q.op] = Math.min(next, Math.max(cur, warmCap))

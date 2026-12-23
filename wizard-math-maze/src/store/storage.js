@@ -62,6 +62,8 @@ export function blankProfile(name, passcode) {
     settings: { ops: ['addition'], diff: SENSE, showCompass: true, bigKeypad: true, sound: true },
     createdAt: Date.now(),
     lastPlayed: Date.now(),
+    warm: 0,                     // gentler mazes still owed — see game/warmup.js
+    settled: true,               // her levels were earned under the honest rules
     awayGiftAt: 0,               // when she was last welcomed back — see game/welcome.js
   }
 }
@@ -121,6 +123,9 @@ export function migrate(p) {
     skill: { ...blankSkill(), ...(p.skill || {}) },
     appearance: { ...blankAppearance(), ...(p.appearance || {}) },
     opPlays: { ...(p.opPlays || {}) },
+    // Not from `base`: a wizard from before this existed has NOT been settled,
+    // and saying otherwise would skip the one repair the flag is for.
+    settled: !!p.settled,
     seen: { ...(p.seen || {}) },
     // A wizard measured before this field existed was measured at whatever she
     // had switched on at the time, so that is the honest guess. Without it she

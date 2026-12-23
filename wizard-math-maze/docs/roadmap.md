@@ -40,7 +40,9 @@ was tried; it is why the faces used to look like one person in six wigs.
 
 ## The easiest tier may still be too hard
 
-Standing note, flagged and never addressed: `TIERS[0]` is roughly 1-8 plus 1-8,
+Multiplication and division were eased in December 2026 (`table` in
+`src/game/math.js`), and mazes now warm up after a break. Addition and
+subtraction were left alone, so for those this still stands: `TIERS[0]` is roughly 1-8 plus 1-8,
 which is not the bottom of the ladder for a five-year-old. A true beginner tier
 (sums to 5, counting on) below the current floor would widen the audience at the
 one end where the app currently has nothing to offer.
@@ -99,9 +101,6 @@ What is left on it:
   again by the odd/even rule that keeps consecutive days apart, so a regular
   reader sees the same story about once a fortnight. Adding more is pure data
   and needs no code; see the rule at the top of `src/game/daily.js` first.
-- **Nothing says the maze got bigger.** `nextRoomAt()` exists and the castle
-  does not call it. A line somewhere — "the walls are further apart than they
-  were" — would turn an invisible change into a reward.
 
 ## Account recovery — BUILT, and deliberately quiet
 
