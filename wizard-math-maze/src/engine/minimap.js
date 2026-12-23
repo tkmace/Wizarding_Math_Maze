@@ -1,4 +1,5 @@
 import { WALL, DOOR, END, START, cellKey } from '../game/maze.js'
+import { WINGS, wingAt } from './walls.js'
 
 /**
  * Fog-of-war minimap. Only cells she has actually walked past are drawn, so the
@@ -32,7 +33,8 @@ export function renderMinimap(ctx, { grid, dq, seen, stones, row, col, facing, t
       } else if (cell === START) {
         ctx.fillStyle = '#4a4380'
       } else {
-        ctx.fillStyle = '#141033'
+        // The floor of the wing it is in, so the map and the corridor agree.
+        ctx.fillStyle = WINGS[wingAt(grid, r, c)].map
       }
       ctx.fillRect(x, y, cs, cs)
 

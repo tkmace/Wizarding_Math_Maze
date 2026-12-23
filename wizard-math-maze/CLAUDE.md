@@ -359,6 +359,30 @@ are rows in `auth` that point at it — is in `api/schema.sql` and has to be run
 by hand. It is the one part of this that no test exercises; `api/verify.sql`
 says whether it landed.
 
+## The maze view
+
+**The camera stands behind her, inside her own square** (`CAM_BACK` in
+`renderer.js`). It used to stand where she does, half a square from the wall
+ahead, which is too close to see a floor, a corner or a turning, and most of the
+signs and arrows on this screen were put there to make up for it. It has to stay
+under half a square or it goes into a wall when she turns.
+
+**What tells her where she is, is on the grid.** One pillar per square, the
+floor laid in the maze's own squares, dark where it meets a wall, and a carpet
+that turns into every opening she can walk through. None of it is decoration
+painted on the screen; if it does not move when she does, it is not helping.
+
+**Walls are a kit** (`walls.js`). A section is painted once and kept as pixels.
+Every one shares the same courses, plinth, cornice and half-pillars at the
+edges, so any two join; what makes one different stays inside `PANEL`. The four
+wings (hall, library, garden, observatory) are quarters of the maze, so that a
+place can be recognised, and the minimap uses the same colours. `wallsheet.html`
+lays them all out, `mazesheet.html` stands in the difficult places, and
+`walltest.mjs` checks the joins.
+
+`drawWallColumn` fills pixels by hand on purpose. One `drawImage` per column is
+the usual way and it made the whole frame two to three times slower.
+
 ## Traps
 
 - **`panel`, `label`, `btn` and `inputStyle` in `theme.js` are FUNCTIONS.**

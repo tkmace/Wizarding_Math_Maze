@@ -288,11 +288,10 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
  * What lies immediately ahead, to the left, to the right and behind — in the
  * player's own frame of reference.
  *
- * A first-person view with any sane field of view simply cannot show a corridor
- * opening at 90 degrees to your left: the wall face is edge-on, so it's
- * invisible from the square you're standing on. Rather than distort the whole
- * projection to fake it, the UI reads this and draws explicit signposts at the
- * screen edges, so the available turns are always legible.
+ * The UI signposts these at the edges of the screen. They date from when the
+ * camera stood in the middle of her square, from where no sane field of view can
+ * show an opening at 90 degrees. It stands behind her now and the openings are
+ * in the picture, but a name and an arrow still help.
  */
 export function openings(grid, row, col, facing) {
   const rel = [0, 1, 2, 3].map(turn => {

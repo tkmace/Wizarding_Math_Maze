@@ -1,5 +1,6 @@
 import { castRay, FOV } from './raycaster.js'
 import { WALL, DOOR, END, cellKey } from '../game/maze.js'
+import { WINGS, SPILL, FACES, wallTexture, drawWallColumn, wingAt, pieceAt, hash } from './walls.js'
 import { drawWizard } from './wizardSprite.js'
 import { drawCreature } from './creatureSprite.js'
 
@@ -12,18 +13,35 @@ const HORIZON = 0.42        // horizon above centre → more floor, reads as loo
 const WALL_SCALE = 0.62
 const RAY_STEP = 1
 
+/**
+ * How far behind the middle of her square the camera stands.
+ *
+ * It used to stand in the middle, and that was the whole reason nobody could
+ * tell where they were. A wall one square ahead was half a square from the lens:
+ * it ran off the top and the bottom of the picture, so facing one was a sheet of
+ * brick with no floor to say how near it was. And the turnings of the square she
+ * was standing in were out past the edge of any sane field of view, which is why
+ * they had to be written on the screen as signs.
+ *
+ * From back here a wall ahead stands on a floor with her in front of it, and the
+ * openings either side of her are in the picture. It is a real step backwards,
+ * not a number added to the distance: that was tried once, and it bent every
+ * straight edge in the maze. Kept under half a square, so that whichever way she
+ * turns the camera swings round inside the square and never goes into a wall.
+ */
+export const CAM_BACK = 0.42
+// Where her feet are on the screen: on the floor, in the middle of her square.
+const FEET = 0.95
+const EYE = 0.52            // of a wall's height, above the horizon; the rest is below
+
 const PAL = {
-  ceilTop: '#040314', ceilHorizon: '#1b1450',
-  floorHorizon: '#2a1f56', floorNear: '#080618',
-  wallFaceA: '#45378a', wallFaceB: '#332a6e',
-  mortar: '#1b1540',
+  ceilTop: '#050418', ceilHorizon: '#2a1f6a',
+  fog: '11,8,38',
   gold: '#f9ca74', goldHi: '#ffeec2', goldDark: '#8a6420',
-  torch: '#ff9a38',
   exit: '#8affd4',
 }
 
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v
-const hash = (x, y) => ((x * 73856093) ^ (y * 19349663)) >>> 0
 
 /** Set a clip region covering only the contiguous runs of the given columns. */
 function clipColumns(ctx, cols, yTop, yBot) {
@@ -49,15 +67,25 @@ function clipColumns(ctx, cols, yTop, yBot) {
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} s  scene: { grid, dq, stones, px, py, angle, playerRow,
  *                             playerCol, facing, time, form, appearance, face,
- *                             trinkets, moving, effects }
+ *                             trinkets, nest, moving, effects }
+ *
+ * `px`,`py` is where SHE is. The camera is behind her: see CAM_BACK.
  */
-export function renderFrame(ctx, s) {
+let painted = 0
+
+export function renderFrame(ctx, scene) {
+  const s = {
+    ...scene,
+    px: scene.px - Math.cos(scene.angle) * CAM_BACK,
+    py: scene.py - Math.sin(scene.angle) * CAM_BACK,
+  }
   const W = ctx.canvas.width, H = ctx.canvas.height
   const horizonY = H * HORIZON
   const { grid, dq, px, py, angle, time } = s
   const fov = s.fov || FOV
 
   drawSky(ctx, W, H, horizonY, time)
+  drawFloor(ctx, W, H, horizonY, s, fov)
 
   // ── Wall pass ───────────────────────────────────────────────────────────────
   const zbuf = new Float32Array(Math.ceil(W / RAY_STEP))
@@ -73,9 +101,20 @@ export function renderFrame(ctx, s) {
   // Doom did, and it keeps flat surfaces flat: a wall beside you now draws as a
   // true trapezoid whose edges continue the lines of the wall in front.
   const halfPlane = Math.tan(fov / 2)
+  s.aspect = W / (2 * halfPlane) / (H * WALL_SCALE)
+
+  // The first picture paints whatever is in it; after that, one new section a
+  // frame, so turning a corner never costs more than one.
+  const budget = { left: painted++ ? 1 : 99 }
+  const faces = new Map()
+  let face = null
+  const walls = wallSheet(W, H)
 
   for (let x = 0; x < W; x += RAY_STEP) {
-    const cameraX = (2 * x) / W - 1
+    // Through the middle of the pixel, not its edge. Aimed at the edge, the one
+    // ray at the centre of the screen ran exactly into the corner of a wall
+    // whenever she was half-way through a turn, and drew a dark line there.
+    const cameraX = (2 * (x + 0.5)) / W - 1
     const rayAngle = angle + Math.atan(cameraX * halfPlane)
     const hit = castRay(grid, px, py, rayAngle)
     // Perpendicular distance to the camera plane — this is what makes the
@@ -84,15 +123,21 @@ export function renderFrame(ctx, s) {
     zbuf[x / RAY_STEP] = perp
 
     const wallH = (H * WALL_SCALE) / perp
-    const top = horizonY - wallH * 0.52
-    const bot = horizonY + wallH * 0.48
+    const top = horizonY - wallH * EYE
+
+    const id = hit.mapX * 4096 + hit.mapY * 4 + hit.side * 2 + (hit.side ? hit.mapY > s.py : hit.mapX > s.px)
+    if (face?.id !== id) {
+      face = faces.get(id)
+      if (!face) faces.set(id, face = lookAtFace(s, hit, id, budget))
+      face.last = null
+    }
+    if (perp < face.near) face.near = perp
+    drawWallSlice(walls.px, W, H, x, top, wallH, hit, perp, face)
 
     if (hit.hitCell === DOOR) {
       // Doors are drawn as whole shapes after this pass — text, arches and
-      // gradients are impossible to draw one pixel-column at a time. Lay down a
-      // dark base here so nothing shows through.
-      ctx.fillStyle = '#0a0722'
-      ctx.fillRect(x, top, RAY_STEP, bot - top)
+      // gradients are impossible to draw one pixel-column at a time. What is
+      // here already is the stone the doorway is cut into.
       const k = cellKey(hit.mapY, hit.mapX)
       let d = doors.get(k)
       if (!d) {
@@ -103,11 +148,11 @@ export function renderFrame(ctx, s) {
       if (x < d.minX) { d.minX = x; d.leftDist = perp }
       if (x > d.maxX) { d.maxX = x; d.rightDist = perp }
       d.near = Math.min(d.near, perp)
-      continue
     }
-
-    drawWallSlice(ctx, x, top, bot, wallH, hit, perp, time, H)
   }
+
+  walls.ctx.putImageData(walls.im, 0, 0)
+  ctx.drawImage(walls.cv, 0, 0)
 
   // ── Doors ───────────────────────────────────────────────────────────────────
   const aheadKey = s.doorAhead ? cellKey(s.doorAhead.row, s.doorAhead.col) : null
@@ -118,6 +163,8 @@ export function renderFrame(ctx, s) {
     const fade = dis ? clamp(1 - (time - dis.start) / dis.dur, 0, 1) : 1
     drawDoor(ctx, d, W, H, horizonY, time, q, aheadKey === cellKey(d.mapY, d.mapX), fade)
   }
+
+  drawFlames(ctx, s, W, H, horizonY, zbuf, fov, faces)
 
   // ── Sprites, far to near ────────────────────────────────────────────────────
   // Everything here is occlusion-tested against the WALLS, which is why a stone
@@ -139,7 +186,6 @@ export function renderFrame(ctx, s) {
   // ── Foreground ──────────────────────────────────────────────────────────────
   drawVignette(ctx, W, H)
   drawPlayerWizard(ctx, W, H, s, time)
-  drawCrosshair(ctx, W, H, horizonY)
 }
 
 // ─── Ceiling & floor ──────────────────────────────────────────────────────────
@@ -162,82 +208,232 @@ function drawSky(ctx, W, H, horizonY, time) {
   }
   ctx.restore()
 
-  const floor = ctx.createLinearGradient(0, horizonY, 0, H)
-  floor.addColorStop(0, PAL.floorHorizon)
-  floor.addColorStop(1, PAL.floorNear)
-  ctx.fillStyle = floor
+}
+
+// ─── The floor ────────────────────────────────────────────────────────────────
+/**
+ * The floor, laid square by square on the same grid as the walls.
+ *
+ * It was a gradient with a few level lines across it: a floor that did not move
+ * when she did, so it said nothing about where she stood. Everything here is a
+ * fact about the maze instead. Flags are laid four to a square; they darken
+ * where they meet a wall; and a carpet runs down the middle of wherever she can
+ * walk and turns off into every opening, so a way through shows on the floor
+ * before it shows in the walls.
+ *
+ * Straight lines in the world are straight on the screen, so all of it is
+ * four-cornered shapes with their corners projected. No per-pixel work.
+ */
+function drawFloor(ctx, W, H, horizonY, s, fov) {
+  const { grid, px, py, angle, time } = s
+  const cos = Math.cos(angle), sin = Math.sin(angle), half = Math.tan(fov / 2)
+  const K = H * WALL_SCALE * (1 - EYE)
+  const NEAR = 0.2
+
+  ctx.fillStyle = `rgb(${PAL.fog})`
   ctx.fillRect(0, horizonY, W, H - horizonY)
 
-  // Receding floor bands give the ground a sense of scale to walk over.
-  ctx.save()
-  ctx.strokeStyle = '#ffffff'
-  for (let i = 1; i < 9; i++) {
-    const t = i / 9
-    const y = horizonY + (H - horizonY) * t * t
-    ctx.globalAlpha = 0.05 * t
-    ctx.lineWidth = 1
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke()
+  /** A flat shape on the ground, given as x,y pairs, cut off at the lens. */
+  const lay = (pts, fill) => {
+    const cam = []
+    for (let i = 0; i < pts.length; i += 2) {
+      const dx = pts[i] - px, dy = pts[i + 1] - py
+      cam.push([dx * cos + dy * sin, dy * cos - dx * sin])
+    }
+    ctx.beginPath()
+    let any = false
+    const put = (z, l) => { any = true; ctx.lineTo((W / 2) * (1 + l / z / half), horizonY + K / z) }
+    for (let i = 0; i < cam.length; i++) {
+      const a = cam[i], b = cam[(i + 1) % cam.length]
+      if (a[0] >= NEAR) put(a[0], a[1])
+      if ((a[0] >= NEAR) !== (b[0] >= NEAR)) {
+        const k = (NEAR - a[0]) / (b[0] - a[0])
+        put(NEAR, a[1] + (b[1] - a[1]) * k)
+      }
+    }
+    if (!any) return
+    ctx.fillStyle = fill
+    ctx.fill()
   }
+  const rect = (x0, y0, x1, y1, fill) => lay([x0, y0, x1, y0, x1, y1, x0, y1], fill)
+
+  // Squares in front of the lens and near enough to matter, nearest last.
+  const cells = []
+  const r0 = Math.floor(py), c0 = Math.floor(px)
+  for (let r = Math.max(0, r0 - 9); r <= Math.min(grid.length - 1, r0 + 9); r++) {
+    for (let c = Math.max(0, c0 - 9); c <= Math.min(grid[0].length - 1, c0 + 9); c++) {
+      if (grid[r][c] === WALL) continue
+      const dx = c + 0.5 - px, dy = r + 0.5 - py
+      const z = dx * cos + dy * sin, side = Math.abs(dy * cos - dx * sin)
+      if (z < -0.8 || side > (z + 1) * half + 1) continue
+      cells.push({ r, c, z, wing: WINGS[wingAt(grid, r, c)], fog: clamp((z - 0.5) / 9, 0, 0.94) })
+    }
+  }
+  cells.sort((a, b) => b.z - a.z)
+  const open = (r, c) => (grid[r]?.[c] ?? WALL) !== WALL
+
+  for (const { r, c, z, wing } of cells) {
+    rect(c, r, c + 1, r + 1, wing.floor)
+    if (z > 6) continue
+    rect(c, r, c + 1, r + 1, 'rgba(4,2,18,0.42)')
+    // The gaps between flags are the square showing through.
+    const g = 0.011
+    for (let i = 0; i < 4; i++) {
+      const x = c + (i % 2) * 0.5, y = r + (i >> 1) * 0.5, t = hash(c, r, i) % 7
+      rect(x + g, y + g, x + 0.5 - g, y + 0.5 - g, wing.floor)
+      rect(x + g, y + g, x + 0.5 - g, y + 0.5 - g, t < 3 ? `rgba(255,255,255,${0.03 + t * 0.02})` : `rgba(4,2,18,${(t - 3) * 0.04})`)
+    }
+  }
+  // All the borders first and then all the middles, so that where two pieces of
+  // carpet meet there is no seam.
+  for (const inner of [false, true]) {
+    for (const { r, c, wing } of cells) {
+      const q = inner ? 0.2 : 0.235, fill = inner ? wing.carpet : wing.edge
+      const x0 = open(r, c - 1) ? 0 : 0.5 - q, x1 = open(r, c + 1) ? 1 : 0.5 + q
+      const y0 = open(r - 1, c) ? 0 : 0.5 - q, y1 = open(r + 1, c) ? 1 : 0.5 + q
+      rect(c + x0, r + 0.5 - q, c + x1, r + 0.5 + q, fill)
+      rect(c + 0.5 - q, r + y0, c + 0.5 + q, r + y1, fill)
+    }
+  }
+  for (const { r, c, z, fog } of cells) {
+    // The dark where a floor meets a wall. More than anything else here, this
+    // is what says how far away the wall beside her is.
+    if (z < 7) for (const [w, a] of [[0.2, 0.2], [0.1, 0.26]]) {
+      const dark = `rgba(4,2,18,${a})`
+      if (!open(r - 1, c)) rect(c, r, c + 1, r + w, dark)
+      if (!open(r + 1, c)) rect(c, r + 1 - w, c + 1, r + 1, dark)
+      if (!open(r, c - 1)) rect(c, r, c + w, r + 1, dark)
+      if (!open(r, c + 1)) rect(c + 1 - w, r, c + 1, r + 1, dark)
+      // Whatever is on that wall may be throwing light.
+      for (let f = 0; f < 4; f++) {
+        const [dr, dc] = FACES[f]
+        if (w < 0.2 || (grid[r + dr]?.[c + dc] ?? WALL) !== WALL) continue
+        const piece = pieceAt(wingAt(grid, r, c), r, c, f), col = SPILL[piece]
+        if (!col) continue
+        const lit = piece === 'torch' ? flicker(time, c + dc, r + dr) : 0.8
+        // Many thin layers, so that it fades instead of having a shape.
+        for (let k = 1; k <= 7; k++) {
+          const d = 0.1 + k * 0.085, wide = 0.1 + k * 0.045
+          const mx = c + 0.5 + dc * 0.5, my = r + 0.5 + dr * 0.5
+          lay([mx - dr * wide * 0.5, my - dc * wide * 0.5, mx + dr * wide * 0.5, my + dc * wide * 0.5,
+            mx + dr * wide - dc * d, my + dc * wide - dr * d, mx - dr * wide - dc * d, my - dc * wide - dr * d],
+          `rgba(${col},${0.042 * lit})`)
+        }
+      }
+    }
+    if (fog > 0.02) rect(c - 0.01, r - 0.01, c + 1.01, r + 1.01, `rgba(${PAL.fog},${fog})`)
+  }
+
+  // She carries a light: a warm pool where she is standing.
+  const y = H * FEET
+  const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, W * 0.24)
+  pool.addColorStop(0, 'rgba(255,214,150,0.3)')
+  pool.addColorStop(1, 'rgba(255,214,150,0)')
+  ctx.save()
+  ctx.translate(W / 2, y)
+  ctx.scale(1, 0.36)
+  ctx.fillStyle = pool
+  ctx.fillRect(-W * 0.24, -W * 0.24, W * 0.48, W * 0.48)
   ctx.restore()
 }
 
+const flicker = (time, a, b) => 0.8 + 0.2 * Math.sin(time / 110 + a * 7) * Math.sin(time / 47 + b * 3)
+
 // ─── One wall column ──────────────────────────────────────────────────────────
-function drawWallSlice(ctx, x, top, bot, wallH, hit, perp, time, H) {
-  const h = hash(hit.mapX, hit.mapY)
-  const br = clamp(1.55 - perp / 10.5, 0.14, 1.55) * (hit.side ? 0.78 : 1)
-  // Stone grain across the face, so flat walls aren't flat colour.
-  const grain = 0.92 + 0.08 * Math.sin(hit.wallX * 17.3 + (h % 100))
-  const base = hit.side ? 0x332a6e : 0x453b8a
-  const r = clamp(((base >> 16) & 255) * br * grain, 0, 255)
-  const g = clamp(((base >> 8) & 255) * br * grain, 0, 255)
-  const b = clamp((base & 255) * br * grain, 0, 255)
-  ctx.fillStyle = `rgb(${r | 0},${g | 0},${b | 0})`
-  ctx.fillRect(x, top, RAY_STEP, bot - top)
-
-  // Masonry. The course COUNT scales with how tall the wall appears, which
-  // matters a lot: a fixed four joints stretched across a wall you're standing
-  // against turned it into three wide stripes on a flat field. Scaling keeps the
-  // bricks roughly constant in world size, so a near wall shows many courses and
-  // a far one shows few.
-  const courses = Math.round(clamp(wallH / (H * 0.085), 3, 16))
-  const brickH = wallH / courses
-  const bricksAcross = 4
-  ctx.fillStyle = PAL.mortar
-  ctx.globalAlpha = clamp(0.6 - perp / 16, 0.05, 0.6)
-  for (let i = 1; i < courses; i++) {
-    const jitter = ((h >> (i % 8 * 3)) % 5) * 0.0015 * wallH
-    ctx.fillRect(x, top + i * brickH + jitter, RAY_STEP, Math.max(1, brickH * 0.1))
+/** What is true of a whole wall face, worked out once a frame, not per column. */
+function lookAtFace(s, hit, id, budget) {
+  const { grid, px, py } = s
+  const fwd = hit.side ? (hit.mapY > py ? 1 : -1) : (hit.mapX > px ? 1 : -1)
+  // The open square in front of it says which wing it belongs to, so a wall
+  // between two wings is papered differently on its two sides.
+  const row = hit.mapY - (hit.side ? fwd : 0), col = hit.mapX - (hit.side ? 0 : fwd)
+  const which = hit.side ? (fwd > 0 ? 1 : 0) : (fwd > 0 ? 3 : 2)
+  const wing = wingAt(grid, clamp(row, 0, grid.length - 1), clamp(col, 0, grid[0].length - 1))
+  const piece = hit.hitCell === DOOR ? 'plain' : pieceAt(wing, row, col, which)
+  const tex = wallTexture(wing, piece, s.nest, budget, s.aspect) || wallTexture(wing, 'plain', s.nest, { left: 1 }, s.aspect)
+  // wallX runs with the axis, so on two of the four faces it runs right to left.
+  const flip = hit.side ? fwd > 0 : fwd < 0
+  // Is there a wall coming towards us at either end? Then that end is a corner.
+  const solid = d => {
+    const r = hit.side ? row : row + d, c = hit.side ? col + d : col
+    return (grid[r]?.[c] ?? WALL) === WALL
   }
-  // Vertical joints, offset half a brick on alternating courses so the blocks
-  // interlock rather than forming a grid.
-  for (let i = 0; i < courses; i++) {
-    const off = (i % 2) * 0.5 + ((h >> (i % 6)) % 3) * 0.04
-    const u = (hit.wallX * bricksAcross + off) % 1
-    // A narrow threshold: 5% of a brick's width is ~10px on a wall you're
-    // standing against, which reads as a dark block rather than a mortar line.
-    if (u < 0.018 || u > 0.982) {
-      ctx.fillRect(x, top + i * brickH + brickH * 0.08, RAY_STEP, Math.max(1, brickH * 0.84))
+  const lo = solid(-1), hi = solid(1)
+  return {
+    id, tex, flip, piece, near: Infinity, last: null,
+    cornerL: flip ? hi : lo, cornerR: flip ? lo : hi,
+    dim: hit.side ? 0.13 : 0,
+    x: hit.mapX + (hit.side ? 0.5 : fwd > 0 ? 0 : 1),
+    y: hit.mapY + (hit.side ? (fwd > 0 ? 0 : 1) : 0.5),
+    a: hit.mapX, b: hit.mapY, vertical: !hit.side,
+  }
+}
+
+/** The frame's walls, as pixels. One buffer, kept, resized with the screen. */
+let sheet = null
+function wallSheet(W, H) {
+  if (sheet?.cv.width !== W || sheet?.cv.height !== H) {
+    const cv = document.createElement('canvas')
+    cv.width = W; cv.height = H
+    const ctx = cv.getContext('2d'), im = ctx.createImageData(W, H)
+    sheet = { cv, ctx, im, px: new Uint32Array(im.data.buffer) }
+  }
+  sheet.px.fill(0)
+  return sheet
+}
+
+// The same colour as PAL.fog, the way round that pixels are stored.
+const FOG_PX = 38 << 16 | 8 << 8 | 11
+
+function drawWallSlice(out, W, H, x, top, wallH, hit, perp, f) {
+  const u = f.flip ? 1 - hit.wallX : hit.wallX
+  const span = f.last === null ? 0 : Math.abs(u - f.last)
+  f.last = u
+  // Distance, which way it faces, and the dark that gathers in a corner.
+  let light = (1 - clamp((perp - 0.8) / 8.5, 0, 0.9)) * (1 - f.dim)
+  if (f.cornerL && u < 0.22) light *= 1 - 0.42 * (1 - u / 0.22)
+  if (f.cornerR && u > 0.78) light *= 1 - 0.42 * (1 - (1 - u) / 0.22)
+  drawWallColumn(out, W, H, x, top, wallH, f.tex, u, span, ((1 - light) * 256) | 0, FOG_PX)
+}
+
+/** The live part of a torch: its flame, and the light round it. */
+function drawFlames(ctx, s, W, H, horizonY, zbuf, fov, faces) {
+  for (const f of faces.values()) {
+    if (f.piece !== 'torch' || f.near > 7) continue
+    const p = project(s, W, H, horizonY, f.x, f.y, fov)
+    if (!p) continue
+    const lit = flicker(s.time, f.a, f.b), dim = clamp(1.2 - p.perp / 7, 0.1, 1)
+    const y = horizonY - p.size * EYE + p.size * 0.385        // the mouth of the bracket
+    // How square-on it is, so a flame down a side wall is as narrow as its wall.
+    const toX = f.x - s.px, toY = f.y - s.py
+    const face = Math.abs(f.vertical ? toX : toY) / Math.hypot(toX, toY)
+    const R = p.size * 0.34, cols = []
+    for (let x = Math.max(0, Math.floor(p.x - R)); x <= Math.min(W - 1, Math.ceil(p.x + R)); x += RAY_STEP) {
+      if (p.perp < zbuf[x] + 0.45) cols.push(x)
     }
-  }
-  ctx.globalAlpha = 1
-
-  // Torch on roughly a quarter of cells, flickering.
-  if (h % 4 === 0) {
-    const flick = 0.72 + 0.28 * Math.sin(time / 110 + h % 50) * Math.sin(time / 47 + h % 13)
-    const d = Math.abs(hit.wallX - 0.5)
-    const fall = Math.max(0, 1 - d * 2.6)
-    if (fall > 0) {
-      ctx.globalAlpha = clamp(fall * fall * 0.55 * flick * (1.3 - perp / 9), 0, 0.7)
-      ctx.fillStyle = PAL.torch
-      ctx.fillRect(x, top + wallH * 0.10, RAY_STEP, wallH * 0.62)
-      ctx.globalAlpha = 1
+    if (!cols.length) continue
+    ctx.save()
+    clipColumns(ctx, cols, y - R, y + R)
+    ctx.globalCompositeOperation = 'lighter'
+    const g = ctx.createRadialGradient(p.x, y - p.size * 0.05, 0, p.x, y - p.size * 0.05, R)
+    g.addColorStop(0, `rgba(255,150,60,${0.5 * lit * dim})`)
+    g.addColorStop(1, 'rgba(255,120,40,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(p.x - R, y - R - p.size * 0.05, R * 2, R * 2)
+    ctx.globalCompositeOperation = 'source-over'
+    const lean = Math.sin(s.time / 170 + f.a * 5) * p.size * 0.014
+    for (const [w, h, c] of [[0.052, 0.17, '#ff8a2e'], [0.036, 0.125, '#ffc24a'], [0.018, 0.075, '#fff4c8']]) {
+      const hw = p.size * w * (0.35 + 0.65 * face), hh = p.size * h * (0.84 + 0.2 * lit)
+      ctx.globalAlpha = dim
+      ctx.fillStyle = c
+      ctx.beginPath()
+      ctx.moveTo(p.x + lean, y - hh)
+      ctx.bezierCurveTo(p.x + hw * 0.5, y - hh * 0.6, p.x + hw * 1.3, y - hh * 0.25, p.x, y)
+      ctx.bezierCurveTo(p.x - hw * 1.3, y - hh * 0.25, p.x - hw * 0.5, y - hh * 0.6, p.x + lean, y - hh)
+      ctx.fill()
     }
+    ctx.restore()
   }
-
-  // Per-cell coloured cap so you can tell adjacent wall sections apart.
-  const hue = ((hit.mapX * 47 + hit.mapY * 83) * 137) % 360
-  ctx.fillStyle = `hsla(${hue},58%,${clamp(62 - perp * 3, 22, 62)}%,0.85)`
-  ctx.fillRect(x, top, RAY_STEP, Math.max(2, wallH * 0.022))
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -290,9 +486,10 @@ function drawDoor(ctx, d, W, H, horizonY, time, q, isAhead, fade) {
   const archApex = apexAt(cx)
   const sill = botAt(cx)
   const openH = sill - archBase
-  // Control point for the arch. Clamped to the wall top so a door you're
-  // standing against reads as a doorway rather than one enormous bow.
-  const archCtl = Math.max(topAt(cx) + wallHmid * 0.02, archApex - wallHmid * 0.10)
+  // The curve reaches half-way to its control point, so for its crown to be AT
+  // the apex the control point has to be as far again beyond it. It used not to
+  // be, and the keystone hung in the air above every arch in the maze.
+  const archCtl = 2 * archApex - archBase
 
   /** A four-corner band between two y-functions, drawn as the trapezoid it is. */
   const band = (ax, bx, yA0, yA1, yB0, yB1) => {
@@ -305,12 +502,6 @@ function drawDoor(ctx, d, W, H, horizonY, time, q, isAhead, fade) {
     ctx.fill()
   }
 
-  // ── Stone surround ── the whole panel, sloping with the wall
-  const sg = ctx.createLinearGradient(x0, 0, x1, 0)
-  sg.addColorStop(0, '#2a2158'); sg.addColorStop(0.5, '#3b3078'); sg.addColorStop(1, '#2a2158')
-  ctx.fillStyle = sg
-  band(x0, x1, topAt(x0), botAt(x0), topAt(x1), botAt(x1))
-
   // ── The opening (arched) ──
   const opening = new Path2D()
   opening.moveTo(inL, botAt(inL))
@@ -318,6 +509,12 @@ function drawDoor(ctx, d, W, H, horizonY, time, q, isAhead, fade) {
   opening.quadraticCurveTo(cx, archCtl, inR, springAt(inR))
   opening.lineTo(inR, botAt(inR))
   opening.closePath()
+  // Dark behind it at full strength even while the door is fading away, or a
+  // dissolving door would show the bricks it was cut through.
+  ctx.globalAlpha = 1
+  ctx.fillStyle = '#0a0722'
+  ctx.fill(opening)
+  ctx.globalAlpha = fade
 
   ctx.save()
   ctx.clip(opening)
@@ -807,24 +1004,9 @@ function drawPlayerWizard(ctx, W, H, { form, appearance, face, trinkets, moving,
   if (!form) return
   drawWizard(ctx, {
     x: W / 2,
-    yBase: H * 0.95,
-    h: H * 0.235,
+    yBase: H * FEET,
+    h: H * 0.25,
     form, appearance, face, trinkets, t: time, moving, lean,
     view: 'back',
   })
-}
-
-function drawCrosshair(ctx, W, H, horizonY) {
-  ctx.save()
-  ctx.globalAlpha = 0.28
-  ctx.strokeStyle = '#ffffff'
-  ctx.lineWidth = 1
-  const y = horizonY, s = 5
-  ctx.beginPath()
-  ctx.moveTo(W / 2 - s, y); ctx.lineTo(W / 2 - 2, y)
-  ctx.moveTo(W / 2 + 2, y); ctx.lineTo(W / 2 + s, y)
-  ctx.moveTo(W / 2, y - s); ctx.lineTo(W / 2, y - 2)
-  ctx.moveTo(W / 2, y + 2); ctx.lineTo(W / 2, y + s)
-  ctx.stroke()
-  ctx.restore()
 }

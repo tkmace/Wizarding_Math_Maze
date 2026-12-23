@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>walls</title>
+<style>body{margin:0;background:#0b0a22;color:#c8a4ff;font:12px system-ui;padding:10px}
+.r{display:flex}.r canvas{display:block}h3{margin:12px 0 4px;font-size:13px;color:#f9ca74}</style></head><body><div id="out"></div>
+<script type="module">
+// Every wall section, a wing to a row, butted together with no gap: if two of
+// them do not join, it shows here and nowhere else. The last row runs all four
+// wings into each other.
+import { WINGS, wallTexture, sectionCanvas } from '/src/engine/walls.js'
+const out = document.getElementById('out'), all = { left: 1e9 }
+const row = (title, list) => {
+  const h = document.createElement('h3'); h.textContent = title; const d = document.createElement('div'); d.className = 'r'
+  for (const [w, p] of list) { const c = sectionCanvas(wallTexture(w, p, 'golden', all)); c.style.width = c.style.height = '230px'; d.append(c) }
+  out.append(h, d)
+}
+WINGS.forEach((w, i) => row(w.id, ['plain', w.pieces[0], w.pieces[1], 'worn', w.pieces[2], w.pieces[3]].map(p => [i, p === 'portrait' ? `portrait${i}` : p])))
+row('one wing into the next', [[0, 'plain'], [0, 'worn'], [1, 'plain'], [2, 'worn'], [2, 'plain'], [3, 'worn']])
+window.__done = true
+</script></body></html>

@@ -31,7 +31,7 @@ export default function GameView({
   // Everything the render loop needs, refreshed every render so the loop never
   // closes over stale state.
   const sceneRef = useRef(null)
-  sceneRef.current = { maze, pos, form, appearance, face, trinkets, effects, paused, gateMet }
+  sceneRef.current = { maze, pos, form, appearance, face, trinkets, nest: profile?.nest, effects, paused, gateMet }
 
   // ── Responsive canvas ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -93,7 +93,7 @@ export default function GameView({
           px: a.px, py: a.py, angle: a.angle,
           playerRow: s.pos.row, playerCol: s.pos.col, facing: s.pos.facing,
           doorAhead: aheadDoor(s.maze.grid, s.pos),
-          time: t, form: s.form, appearance: s.appearance, face: s.face, trinkets: s.trinkets, moving, effects: s.effects,
+          time: t, form: s.form, appearance: s.appearance, face: s.face, trinkets: s.trinkets, nest: s.nest, moving, effects: s.effects,
           gateMet: s.gateMet,
           lean: Math.max(-1, Math.min(1, da * 1.6)),
         })
@@ -204,8 +204,9 @@ export default function GameView({
           WebkitTapHighlightColor: 'transparent',
         }}>🏰</button>
 
-        {/* Side signposts. A first-person view physically cannot show a corridor
-            opening at 90° — the wall is edge-on — so the turns are signposted. */}
+        {/* Side signposts. The view shows the turnings either side of her now that
+            the camera stands behind her; these put a name to them, and say
+            which button goes there. */}
         {side && <SideTab dir="left" cell={side.left} />}
         {side && <SideTab dir="right" cell={side.right} />}
 
@@ -233,18 +234,19 @@ export default function GameView({
         )}
 
         {/* Door prompt — operation and reward only. The numbers stay hidden
-            until the puzzle opens, so there's nothing to pre-solve. */}
+            until the puzzle opens, so there's nothing to pre-solve. Beside her
+            rather than on top of her: she stands in the middle. */}
         {aheadQ && (
           <div className="pulseRing" style={{
-            position: 'absolute', bottom: 10, left: '50%', transform: 'translateX(-50%)',
+            position: 'absolute', bottom: 10, left: 10,
             background: 'rgba(8,6,28,.9)', border: `2px solid ${aheadQ.color}`,
-            borderRadius: 12, padding: '8px 16px', textAlign: 'center', whiteSpace: 'nowrap',
+            borderRadius: 12, padding: '7px 10px', textAlign: 'center', whiteSpace: 'nowrap',
           }}>
-            <div style={{ fontFamily: sans, fontWeight: 900, fontSize: 17, color: '#fff' }}>
+            <div style={{ fontFamily: sans, fontWeight: 900, fontSize: 14, color: '#fff' }}>
               <span style={{ color: aheadQ.color, fontSize: 20 }}>{aheadQ.rune}</span>
               {'  '}SEALED DOOR
             </div>
-            <div style={{ fontFamily: serif, fontSize: 9, letterSpacing: 1.5, color: aheadQ.color, marginTop: 2 }}>
+            <div style={{ fontFamily: serif, fontSize: 8.5, letterSpacing: 0.8, color: aheadQ.color, marginTop: 2 }}>
               PRESS ▲ TO UNLOCK · +{aheadQ.curPts}
             </div>
           </div>

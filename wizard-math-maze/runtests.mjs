@@ -52,6 +52,7 @@ const TESTS = [
   { name: 'wintest', needs: 'dev' },
   { name: 'runeorder', needs: 'dev' },
   { name: 'headtest', needs: 'dev' },
+  { name: 'walltest', needs: 'dev' },
 
   { name: 'attuneops', needs: 'preview' },
 
