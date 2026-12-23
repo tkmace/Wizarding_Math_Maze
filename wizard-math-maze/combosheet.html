@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset="utf-8"><title>curios, worn together</title>
+<style>body{margin:0;background:#0b0a22;color:#c8a4ff;font:12px system-ui;padding:10px}
+#out{display:grid;grid-template-columns:repeat(4,330px);gap:10px}
+canvas{display:block;width:330px;height:330px;border-radius:10px}</style></head>
+<body><div id="out"></div>
+<script type="module">
+// What nobody had looked at: curios worn TOGETHER. trinketsheet.html shows them
+// one at a time, and one at a time every one of them is fine.
+import { drawPortrait } from '/src/engine/portrait.js'
+import { drawWizard } from '/src/engine/wizardSprite.js'
+import { lookFor } from '/src/game/wizards.js'
+import { TRINKETS, framingFor } from '/src/game/trinkets.js'
+import { formById } from '/src/game/skins.js'
+
+// One of each, the first kind of anything that comes in kinds.
+const ALL = TRINKETS.map(t => t.variants ? `${t.id}:${t.variants[0].key}` : t.id)
+// The ten a real player owns, and wears all of, every day.
+const TEN = ['moth', 'pendant', 'circlet', 'spectacles', 'crystal', 'wand', 'witchhat', 'rat', 'toad', 'cat']
+
+function paint(cv, S, ids, { wiz = 'finch', form = 'dragon', frame, sprite, view = 'front' } = {}) {
+  cv.width = cv.height = S
+  const ctx = cv.getContext('2d'), face = lookFor({ wizard: wiz })
+  if (sprite) return drawWizard(ctx, { x: S / 2, yBase: S * 0.94, h: S * 0.82, form: formById(form), face, trinkets: ids, t: 2400, moving: false, view })
+  const f = frame || framingFor(ids)
+  drawPortrait(ctx, { cx: S / 2, cy: S * f.cyFrac, R: S * f.rFrac, ...face, form: formById(form), trinkets: ids, t: 2400 })
+}
+function cell(label, ids, o = {}) {
+  const d = document.createElement('div'), cv = document.createElement('canvas')
+  // Pale on purpose for some: a halo or a box around her cannot be seen on
+  // midnight blue, which is how two of them went unnoticed.
+  cv.style.background = o.pale ? '#8a86a8' : '#141232'
+  paint(cv, 660, ids, o); d.append(cv, label); document.getElementById('out').append(d)
+}
+cell('the ten', TEN)
+cell('the ten, on a pale card', TEN, { pale: true })
+cell('the ten, on the figure', TEN, { sprite: true, pale: true })
+cell('the ten, from behind', TEN, { sprite: true, pale: true, view: 'back' })
+cell('ten + owl, earrings, map, daily', [...TEN, 'owl:snowy', 'earrings:hoops', 'daily', 'magicmap'])
+cell('ten + cauldron, cloak', [...TEN, 'cauldron', 'cloak'])
+cell('cauldron alone — look at her chin', ['cauldron'])
+cell('everything', ALL)
+for (const [form, wiz] of [['apprentice', 'wren'], ['leaf', 'kestrel'], ['dawn', 'lark'], ['frost', 'pip']])
+  cell(`circlet, ${form}, ${wiz}`, ['circlet'], { form, wiz })
+
+/**
+ * How much of each curio another one lands on.
+ *
+ * A curio's ink is every pixel it changes on a bare portrait, all at one wide
+ * crop so the masks line up. Glows count, so the cauldron and the cloak look
+ * worse here than they are: this says where to look, not what to think.
+ */
+window.overlaps = () => {
+  const S = 520, frame = { rFrac: 0.195, cyFrac: 0.36 }, cv = document.createElement('canvas')
+  const px = ids => { paint(cv, S, ids, { wiz: 'wren', form: 'apprentice', frame }); return cv.getContext('2d').getImageData(0, 0, S, S).data }
+  const bare = px([]), ink = {}
+  for (const id of ALL) {
+    const a = px([id]), m = new Uint8Array(S * S); let n = 0
+    for (let i = 0; i < S * S; i++) {
+      let d = 0; for (let c = 0; c < 4; c++) d += Math.abs(a[i * 4 + c] - bare[i * 4 + c])
+      if (d > 70) { m[i] = 1; n++ }
+    }
+    ink[id] = { m, n }
+  }
+  const out = []
+  ALL.forEach((a, i) => ALL.slice(i + 1).forEach(b => {
+    let n = 0; for (let p = 0; p < S * S; p++) n += ink[a].m[p] & ink[b].m[p]
+    if (n) out.push({ a, b, ofA: Math.round(100 * n / ink[a].n), ofB: Math.round(100 * n / ink[b].n) })
+  }))
+  return out.sort((x, y) => Math.max(y.ofA, y.ofB) - Math.max(x.ofA, x.ofB))
+}
+window.__done = 1
+</script></body></html>

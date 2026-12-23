@@ -27,7 +27,7 @@
 //     "painted rather than vector" than any amount of extra geometry.
 
 import { paletteFor } from '../game/wizards.js'
-import { drawTrinkets } from './trinkets.js'
+import { drawTrinkets, drawCirclet } from './trinkets.js'
 
 const TAU = Math.PI * 2
 
@@ -124,6 +124,27 @@ function layer(ctx, mode, clip, fn, rule = 'nonzero') {
 
 /** Darken what is already there, inside `clip`. */
 export function shadeOver(ctx, clip, fn, rule) { layer(ctx, 'multiply', clip, fn, rule) }
+
+/**
+ * Darken only what has actually been PAINTED, for a shadow that runs off the
+ * edge of the figure.
+ *
+ * `shadeOver` needs a clip that hugs the thing being shaded, and a shadow
+ * falling across hair has none to give it: every wizard's hair is a different
+ * shape, so the ellipse that was standing in for it left a grey arc hanging in
+ * the air on either side of her. `source-atop` keeps to pixels that exist and
+ * needs no outline at all.
+ *
+ * It loses nothing. Multiplying by a grey k is the same sum as laying black
+ * over the top at (1 - k), so a near-black here darkens exactly as the
+ * multiply did. Paint it with SHADE, not with the grey.
+ */
+export function shadePainted(ctx, fn) {
+  ctx.save()
+  ctx.globalCompositeOperation = 'source-atop'
+  fn()
+  ctx.restore()
+}
 
 /** Lighten what is already there, inside `clip`. */
 export function lightOver(ctx, clip, fn, rule) { layer(ctx, 'screen', clip, fn, rule) }
@@ -300,12 +321,24 @@ export function drawHead(ctx, o) {
   // stands the form's own hat down. Two hats is not a look, and drawing it in
   // the trinket layer instead would put a brim over a brim.
   const hatKind = trinkets?.includes('witchhat') ? 'witch' : form?.hat
-  if (hatKind && hatKind !== 'none') drawHat(ctx, R, wiz, hatKind, robe, trim, t)
+  // The circlet goes over hair and UNDER a hat, so it cannot wait for the rest
+  // of the trinkets: drawn with them it lay across the brim like a second
+  // hatband. But it goes on after the hat's SHADOW, because its stone is lit
+  // from inside and a shadow on it just looks switched off. So drawHat is
+  // handed it, to put on between the two.
+  const brow = trinkets?.includes('circlet')
+    ? () => drawCirclet(ctx, R, trim, t, hatKind)
+    : null
+  if (hatKind && hatKind !== 'none') drawHat(ctx, R, wiz, hatKind, robe, trim, t, brow)
+  else brow?.()
 
-  // What she bought herself, over the top of what she was given. A headband
-  // goes over hair and a pendant hangs over a collar, so this is last.
+  // What she bought herself, over the top of what she was given. A pendant
+  // hangs over a collar, so this is last.
   drawTrinkets(ctx, { R, ids: trinkets, wiz, form, t })
 
+  // Only on what was painted. Over the bare canvas it drew a faint speckled
+  // BOX around her, which shows on every card lighter than midnight.
+  ctx.globalCompositeOperation = 'source-atop'
   grain(ctx, -R * 2.0, -R * 2.6, R * 4.0, R * 5.2, (wiz.id || '').length * 13 + 7)
   ctx.restore()
 }
@@ -1016,7 +1049,7 @@ function drawShoulders(ctx, R, wiz, robe, trim) {
  * faces are painted, so a vector hat on top of one is the first thing the eye
  * finds — and it was.
  */
-function drawHat(ctx, R, wiz, kind, robe, trim, t) {
+function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
   const brimY = -R * 0.86
   const col = shade(robe, 0.08)
 
@@ -1028,21 +1061,18 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t) {
   // seating a hat on a head was invisible in every portrait in the game. It
   // belongs below the brim line, on the hair it is actually falling across.
   //
-  // multiply rather than a dark wash, so it darkens hair and skin instead of
-  // greying them and the strand detail survives; clipped to the head, because
-  // a blend mode has nothing to blend with out in the background.
+  // Held to what is painted, because it is wider than the head and falls off
+  // the side of her hair. See shadePainted.
   // How far the shadow reaches is a property of the hat, not a constant: a wide
   // brim shades most of a face, a crown shades almost nothing, and a hood casts
   // its own shadow a few hundred lines down and does not want a second one.
   const cast = { wide: 1.42, witch: 1.5, pointed: 1, horned: 1.06, crown: 0.72, hood: 0 }[kind] ?? 1
   if (cast > 0) {
-    shadeOver(ctx, () => {
-      ctx.beginPath()
-      ctx.ellipse(0, -R * 0.15, R * 1.34, R * 1.55, 0, 0, TAU)
-    }, () => {
-      blob(ctx, 0, brimY + R * 0.32 * cast, R * 1.12 * cast, R * 0.40 * cast, 0, '#6e5d6c', 1)
+    shadePainted(ctx, () => {
+      blob(ctx, 0, brimY + R * 0.32 * cast, R * 1.12 * cast, R * 0.40 * cast, 0, '#0a0209', 0.6)
     })
   }
+  under?.()
 
   /** Felt: grain and a soft inner shading, inside whatever shape was drawn. */
   const felt = (path, bb, seed) => {

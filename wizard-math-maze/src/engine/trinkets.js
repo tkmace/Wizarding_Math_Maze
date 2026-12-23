@@ -9,7 +9,7 @@
 // Each trinket owns a different part of the figure, so every combination can be
 // worn at once without two of them landing in the same place.
 //
-//   circlet     the brow
+//   circlet     the brow — drawn in portrait.js, before the hat goes on
 //   spectacles  the eyes
 //   pendant     the throat, above the collar
 //   moth        the air above her left shoulder
@@ -129,7 +129,6 @@ export function drawTrinkets(ctx, o) {
   // The cloak goes on before anything that sits on a shoulder, because a cat
   // under a cloak is a lump.
   if (has('cloak')) drawCloak(ctx, R, t)
-  if (has('circlet')) drawCirclet(ctx, R, trim, t)
   if (has('spectacles')) drawSpectacles(ctx, R, wiz)
   if (has('pendant')) drawPendant(ctx, R, t)
   if (has('wand')) drawWand(ctx, R, trim, t)
@@ -345,7 +344,9 @@ function drawMap(ctx, R, t) {
  * middle shelf is not invisible on her picture.
  */
 function drawDaily(ctx, R, t) {
-  const x = R * 1.62, y = R * 1.86
+  // Low, under the arm. At 1.86R it was the same height as the toad and stuck
+  // out from behind him like a tail.
+  const x = R * 1.58, y = R * 2.2
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(-0.58)
@@ -449,14 +450,22 @@ function drawCauldron(ctx, R, t) {
   ctx.save()
 
   // 1. It sits against her, so it darkens what is behind it.
+  //
+  // The fade has to reach nothing INSIDE the shape it fills. It used to be a
+  // round gradient poured into a flatter ellipse, so the top of the ellipse cut
+  // it off part-way down and drew a hard line straight across her mouth: a grey
+  // chin, on every portrait with a cauldron in it. It also reached her face at
+  // all, which a pot at her waist has no business doing.
   ctx.save()
-  ctx.globalCompositeOperation = 'multiply'
-  const sg = ctx.createRadialGradient(0, CY + R * 0.1, 0, 0, CY + R * 0.1, RW * 1.9)
-  sg.addColorStop(0, 'rgba(26,18,34,0.55)')
-  sg.addColorStop(1, 'rgba(26,18,34,0)')
+  ctx.globalCompositeOperation = 'source-atop'
+  ctx.translate(0, CY + R * 0.14)
+  ctx.scale(1, 0.62)
+  const sg = ctx.createRadialGradient(0, 0, 0, 0, 0, RW * 1.7)
+  sg.addColorStop(0, 'rgba(10,4,14,0.6)')
+  sg.addColorStop(1, 'rgba(10,4,14,0)')
   ctx.fillStyle = sg
   ctx.beginPath()
-  ctx.ellipse(0, CY + R * 0.14, RW * 1.9, RW * 1.5, 0, 0, TAU)
+  ctx.arc(0, 0, RW * 1.7, 0, TAU)
   ctx.fill()
   ctx.restore()
 
@@ -1356,8 +1365,12 @@ function drawToad(ctx, R, t) {
  * it reads as a sticker across her face — the same mistake the hat band used to
  * make, for the same reason.
  */
-function drawCirclet(ctx, R, trim, t) {
-  const y = -R * 0.58, w = R * 0.86
+export function drawCirclet(ctx, R, trim, t, hatKind) {
+  // Called from drawHead, before the hat goes on. A wide brim comes down as far
+  // as -0.5R, over the place a circlet normally sits, so under one of those it
+  // rides lower on the brow and shows just beneath the brim.
+  const wide = hatKind === 'witch' || hatKind === 'wide'
+  const y = wide ? -R * 0.47 : -R * 0.58, w = R * 0.86
   ctx.save()
   const band = (off = 0) => {
     ctx.beginPath()
@@ -1485,7 +1498,9 @@ function drawPendant(ctx, R, t) {
  */
 function drawWand(ctx, R, trim, t) {
   const x0 = -R * 1.32, y0 = R * 2.3       // down by the hand, off the bottom
-  const x1 = -R * 1.02, y1 = R * 0.34      // the tip, up by her shoulder
+  // The tip, out past her hair. It was at (-1.02R, 0.34R), which is her ear
+  // lobe to within a fifteenth of a head: every earring hung on the wand.
+  const x1 = -R * 1.24, y1 = R * 0.06
   ctx.save()
   ctx.lineCap = 'round'
   // Shaft, tapering: drawn as two strokes rather than one, because a wand is

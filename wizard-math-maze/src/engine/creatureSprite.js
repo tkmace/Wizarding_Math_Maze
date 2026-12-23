@@ -395,9 +395,16 @@ export function drawCreature(ctx, o) {
   }
 
   if (hit > 0.05) {
-    ctx.globalAlpha = hit * 0.8 * fade
-    ctx.fillStyle = '#ffffff'
-    ctx.beginPath(); ctx.arc(0, -h * 0.4, h * 0.5, 0, TAU); ctx.fill()
+    // A burst of light with no edge to it. It was a flat white disc, wider than
+    // the creature and flattened by the squash, so for a third of a second a
+    // grey pill sat over the thing she had just hit.
+    ctx.globalAlpha = hit * 0.9 * fade
+    const burst = ctx.createRadialGradient(0, -h * 0.4, 0, 0, -h * 0.4, h * 0.62)
+    burst.addColorStop(0, 'rgba(255,255,255,0.95)')
+    burst.addColorStop(0.45, 'rgba(255,255,255,0.5)')
+    burst.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = burst
+    ctx.beginPath(); ctx.arc(0, -h * 0.4, h * 0.62, 0, TAU); ctx.fill()
   }
   ctx.restore()
 }

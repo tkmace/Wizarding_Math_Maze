@@ -1,5 +1,5 @@
 import http from 'http'; import fs from 'fs'; import path from 'path'
-import { clearCoach } from './harness.mjs'
+import { takeNest, skipAttunement, clearCoach } from './harness.mjs'
 import { SHOTS, DIST, launch } from './testenv.mjs'
 const ROOT = DIST
 const M={'.html':'text/html','.js':'text/javascript','.webmanifest':'application/manifest+json'}
@@ -17,13 +17,16 @@ await page.goto('http://localhost:4195/',{waitUntil:'networkidle'})
 await page.waitForTimeout(400)
 await page.fill('input[type=text]','Cam'); await page.fill('input[type=password]','1234')
 await page.locator('button',{hasText:'Begin the Journey'}).click()
+await takeNest(page)
+await skipAttunement(page)
 await page.waitForSelector('text=WHAT SHALL WE PRACTICE',{timeout:15000})
 await page.locator('button',{hasText:'Enter the Maze'}).click()
 await page.waitForTimeout(1500)
+await clearCoach(page)                       // or this is a picture of the card
+await page.waitForTimeout(300)
 await page.screenshot({path:`${OUT}/52-wall-masonry.png`})
 // walk a few steps down a corridor for a depth shot
-await clearCoach(page)                       // the "into the maze" card
-for (let i=0;i<6;i++){ await page.keyboard.press('ArrowUp'); await page.waitForTimeout(260) }
+for (let i=0;i<6;i++){ await clearCoach(page); await page.keyboard.press('ArrowUp'); await page.waitForTimeout(260) }
 await page.screenshot({path:`${OUT}/53-corridor-depth.png`})
 // Hunt for a frame with a door signposted to the side — that's the geometry
 // worth looking at, and a door straight ahead never exercises it.

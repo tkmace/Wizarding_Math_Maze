@@ -1659,7 +1659,9 @@ function drawStaff(ctx, h, kind, trim, t, stride) {
   const sx = h * 0.255 + stride * h * 0.01
   const wand = kind === 'wand'
   const top = -h * (wand ? 0.5 : 0.88)
-  const bottom = wand ? -h * 0.3 : -h * 0.015
+  // The hand is at -0.194h. A wand that stopped at -0.3h hung in the air above
+  // it, on the first robe every new wizard is given.
+  const bottom = wand ? -h * 0.172 : -h * 0.015
   const wood = '#6f4c2e', woodHi = '#9a7146', woodLo = '#432c18'
   const thick = h * (wand ? 0.013 : 0.019)
   const bend = h * (wand ? 0.004 : 0.012)   // staves are cut, not milled
