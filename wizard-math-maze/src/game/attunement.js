@@ -37,7 +37,10 @@ const START = { addition: 0.30, subtraction: 0.26, multiplication: 0.18, divisio
 const STEP0 = 0.18          // first step, about two-thirds of a tier
 const SHRINK = 0.6          // how much the step collapses at each reversal
 const STEP_MIN = 0.03
-const STOP_REVERSALS = 5
+// Four, not five. The fifth turnaround bought about a hundredth of a skill
+// point and cost every child two more questions — see the note on SHADE for
+// the measurements and for what pays the difference.
+const STOP_REVERSALS = 4
 
 /**
  * How far below the measured level to place her.
@@ -51,8 +54,28 @@ const STOP_REVERSALS = 5
  * It is also why being placed slightly low FEELS better: the first hour is spent
  * getting visibly better at something, rather than sitting still at exactly the
  * right level.
+ *
+ * It went from 0.05 to 0.11 when the ceremony was shortened, and the two
+ * changes are one change. A shorter staircase is a NOISIER staircase: it is
+ * not biased by stopping early, it is just less sure, and the spread grows in
+ * BOTH directions. The tail that matters is the high one, so the asymmetry
+ * above is the lever that pays for the length.
+ *
+ * Both numbers come from `attunetest.mjs`, run against the old constants and
+ * then the new ones — 1,200 simulated children at each of five abilities:
+ *
+ *               questions   she gets right   placed badly high
+ *   before       10.1-11.9      63-83%          1.9-9.3%
+ *   after         8.0- 9.1      73-94%          0.2-4.1%
+ *
+ * Shorter AND kinder, in every band, which is not a trade anyone had to think
+ * hard about. What it costs is distance from the theoretically fair level: she
+ * is now placed up to 0.20 below it rather than 0.10. That is the cost the
+ * asymmetry above exists to pay. Wizard's Sense climbs 0.045 per correct
+ * answer, so a child placed 0.2 low is back where she belongs inside her first
+ * maze — having spent that maze getting answers right.
  */
-export const SHADE = 0.05
+export const SHADE = 0.11
 
 /**
  * Points for walking the ceremony.
@@ -67,10 +90,30 @@ export const SHADE = 0.05
  */
 export const ATTUNE_POINTS = 3
 
-/** Questions each operation may be asked, before early stopping. */
+/**
+ * Questions each operation may be asked, before early stopping.
+ *
+ * Cut by a third (from 16/12/8) because the ceremony is the first thing a new
+ * wizard meets and eleven questions of being measured is a lot to ask before
+ * anybody has played anything. One new player this month finished it and left;
+ * another never finished it. That is two children and not evidence, but the
+ * ceremony is also not load-bearing — Wizard's Sense adjusts from the first
+ * door onwards, so the Attunement only has to get her ROUGHLY right.
+ */
 export function laneBudget(n) {
-  return n === 1 ? 16 : n === 2 ? 12 : 8
+  return n === 1 ? 10 : n === 2 ? 7 : 5
 }
+
+/**
+ * Early stopping only really bites on a single-operation ceremony now.
+ *
+ * With four reversals to collect and seven or five questions to collect them
+ * in, a multi-lane ceremony almost always spends its whole budget — so saying
+ * "about two thirds of these" to a child about to walk a four-operation
+ * ceremony would be a promise the staircase does not keep. Measured, not
+ * assumed: 8.7 of 10 on one lane, 13.8 of 14 on two, 20.0 of 20 on four.
+ */
+const SPENDS = n => (n === 1 ? 0.87 : 0.99)
 
 const orderedOps = ops => {
   const want = new Set([...(ops || [])])
@@ -80,7 +123,8 @@ const orderedOps = ops => {
 /** Total questions the ceremony could ask — for telling her before she starts. */
 export function attuneLength(ops) {
   const n = orderedOps(ops).length || 1
-  return { lanes: n, max: laneBudget(n) * n, typical: Math.round(laneBudget(n) * n * 0.68) }
+  const max = laneBudget(n) * n
+  return { lanes: n, max, typical: Math.round(max * SPENDS(n)) }
 }
 
 export function beginAttunement(ops) {
@@ -108,7 +152,7 @@ export function beginAttunement(ops) {
 }
 
 /** Stop a lane once it has turned around enough times, or run out of budget. */
-function laneMin(budget) { return Math.min(8, Math.max(4, budget - 2)) }
+function laneMin(budget) { return Math.min(5, Math.max(4, budget - 2)) }
 
 function settle(lane, budget) {
   if (lane.asked >= budget) lane.done = true

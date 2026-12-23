@@ -3,6 +3,7 @@
 // the most dangerous function in the project to edit casually, which is why it
 // has a test even though it is only a few branches of logic.
 import { migrate, blankProfile } from './src/store/storage.js'
+import { mergeProfiles } from './src/store/sync.js'
 
 let fails = 0
 const check = (name, ok, extra) => {
@@ -62,6 +63,38 @@ check('a missing maze count is fine', mins({ name: 'H', stats: { playMs: 90 * MI
 check('rubbish in playMs does not throw and does not propagate',
   Number.isFinite(migrate({ name: 'I', stats: { playMs: NaN, mazesCleared: 3 } }).stats.playMs) === false
   || migrate({ name: 'I', stats: { playMs: NaN, mazesCleared: 3 } }).stats.playMs >= 0)
+
+// --- The repair has to survive the merge -------------------------------------
+//
+// This is the bug the live data found three weeks after the cap shipped.
+// `migrate()` capped playMs on load, and `mergeProfiles` then took Math.max of
+// every stat across the local and cloud copies — so the corrected figure lost
+// to the stale one still sitting in the database, on every single login, and
+// one wizard was back to 24.1 hours against 11 mazes. A repair that runs
+// before a merge has not run.
+console.log('the cap survives a sync')
+const stale = { name: 'J', plays: 400, stats: { playMs: 1449 * MIN, mazesCleared: 11, doorsOpened: 166 } }
+const fixed = migrate({ name: 'J', plays: 390, stats: { playMs: 1449 * MIN, mazesCleared: 11, doorsOpened: 166 } })
+check('migrate caps it on the way in', Math.round(fixed.stats.playMs / MIN) === 330,
+  `${Math.round(fixed.stats.playMs / MIN)} minutes`)
+const merged = mergeProfiles(fixed, stale)
+check('and the cloud copy cannot put it back', Math.round(merged.stats.playMs / MIN) === 330,
+  `${Math.round(merged.stats.playMs / MIN)} minutes after merging with the old row`)
+check('whichever side it arrives from',
+  Math.round(mergeProfiles(stale, fixed).stats.playMs / MIN) === 330)
+
+// The counters themselves must still merge by max, or a device that was
+// offline for a week would roll a child's progress backwards.
+check('every other stat still takes the busier copy',
+  mergeProfiles({ name: 'K', stats: { doorsOpened: 5, correct: 9 } },
+    { name: 'K', stats: { doorsOpened: 40, correct: 2 } }).stats.doorsOpened === 40)
+check('…including the maze count the cap is measured against',
+  mergeProfiles({ name: 'L', stats: { mazesCleared: 2, playMs: 60 * MIN } },
+    { name: 'L', stats: { mazesCleared: 9, playMs: 60 * MIN } }).stats.mazesCleared === 9)
+// An honest number is left alone: the cap is a ceiling, not a target.
+check('a plausible figure passes through untouched',
+  mergeProfiles({ name: 'M', stats: { mazesCleared: 50, playMs: 258 * MIN } },
+    { name: 'M', stats: { mazesCleared: 50, playMs: 258 * MIN } }).stats.playMs === 258 * MIN)
 
 console.log(fails ? `${fails} FAILED` : 'all passed')
 process.exit(fails ? 1 : 0)
