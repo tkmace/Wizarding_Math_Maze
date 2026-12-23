@@ -245,7 +245,7 @@ export default function Attunement({ profile, ops, form, chooser = true, onDone,
   return (
     <>
       <GameView
-        maze={maze} pos={pos} form={form} appearance={profile.appearance}
+        maze={maze} pos={pos} form={form} profile={profile}
         runPoints={0} total={profile.totalPoints || 0} stones={(profile.stones || 0) + found}
         doorsLeft={0} effects={[]} gateMet
         showCompass={profile.settings?.showCompass}

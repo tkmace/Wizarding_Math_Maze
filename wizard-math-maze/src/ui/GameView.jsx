@@ -2,13 +2,15 @@ import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { renderFrame } from '../engine/renderer.js'
 import { renderMinimap, compassRotation } from '../engine/minimap.js'
 import { FACING_ANGLES, guideBearing, openings, isOpen, DOOR, END, WALL, cellKey } from '../game/maze.js'
+import { lookFor } from '../game/wizards.js'
+import { wornTrinkets } from '../game/trinkets.js'
 import { C, sans, serif } from './theme.js'
 import Controls from './Controls.jsx'
 
 const MAX_PIXEL_W = 960     // ray count cap — one ray per pixel column
 
 export default function GameView({
-  maze, pos, form, appearance, runPoints, total, stones, doorsLeft, effects,
+  maze, pos, form, profile, runPoints, total, stones, doorsLeft, effects,
   showCompass, paused, gateMet, onAction, onExit,
   // A different strip above the viewport. The Attunement has no score, no
   // doors-remaining and no sealed exit, so the usual HUD would be four zeroes
@@ -18,6 +20,10 @@ export default function GameView({
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const miniRef = useRef(null)
+  // Who is walking down the corridor: her own hair, and what she has put on.
+  const appearance = profile?.appearance
+  const face = useMemo(() => lookFor(profile), [profile?.wizard, appearance])
+  const trinkets = useMemo(() => wornTrinkets(profile), [profile?.trinkets, profile?.wearing])
   const animRef = useRef({ px: pos.col + 0.5, py: pos.row + 0.5, angle: FACING_ANGLES[pos.facing] })
   const targetRef = useRef({ ...animRef.current })
   const [size, setSize] = useState({ w: 480, h: 320 })
@@ -25,7 +31,7 @@ export default function GameView({
   // Everything the render loop needs, refreshed every render so the loop never
   // closes over stale state.
   const sceneRef = useRef(null)
-  sceneRef.current = { maze, pos, form, appearance, effects, paused, gateMet }
+  sceneRef.current = { maze, pos, form, appearance, face, trinkets, effects, paused, gateMet }
 
   // ── Responsive canvas ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -87,7 +93,7 @@ export default function GameView({
           px: a.px, py: a.py, angle: a.angle,
           playerRow: s.pos.row, playerCol: s.pos.col, facing: s.pos.facing,
           doorAhead: aheadDoor(s.maze.grid, s.pos),
-          time: t, form: s.form, appearance: s.appearance, moving, effects: s.effects,
+          time: t, form: s.form, appearance: s.appearance, face: s.face, trinkets: s.trinkets, moving, effects: s.effects,
           gateMet: s.gateMet,
           lean: Math.max(-1, Math.min(1, da * 1.6)),
         })

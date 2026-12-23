@@ -156,6 +156,125 @@ export function drawTrinkets(ctx, o) {
 }
 
 /**
+ * The same curios seen from behind her, for the maze.
+ *
+ * Three are left out because they are honestly not visible from here: the
+ * spectacles, the pendant and the cauldron are all on her front. (The witch's
+ * hat and the circlet are drawn with the head, as they are from the front.)
+ *
+ * The canvas is flipped, because her left is now on our left. The animals still
+ * look at the camera: a cat that has turned round to see who is following is a
+ * cat, and three furry backs would be three lumps.
+ *
+ * In three parts, because what moves all the time cannot be kept and reused with
+ * what does not (see the head cache in wizardSprite.js), and the wand has to go
+ * on before the cat it is behind:
+ *
+ *   'under'  the wand, whose tip is alight
+ *   'still'  whatever can be drawn once and stamped
+ *   'over'   the crystal and the moth, in the air on this side of her
+ */
+export function drawTrinketsBehind(ctx, { R, ids, form, t = 0, part }) {
+  if (!ids?.length || !R) return
+  const has = id => ids.includes(id)
+  ctx.save()
+  ctx.scale(-1, 1)
+  if (part === 'under') {
+    if (has('wand')) drawWand(ctx, R, form?.trim || '#cfcff0', t)
+  } else if (part === 'over') {
+    if (has('crystal')) drawCrystal(ctx, R, t)
+    if (has('moth')) drawMoth(ctx, R, t)
+  } else {
+    if (has('magicmap')) drawMap(ctx, R, t)
+    if (has('daily')) drawDaily(ctx, R, t)
+    if (has('cat')) drawCat(ctx, R, t)
+    if (has('rat')) drawRat(ctx, R, t)
+    if (has('toad')) drawToad(ctx, R, t)
+    for (const id of ids) {
+      const [base, kind] = id.split(':')
+      if (base === 'owl') drawOwl(ctx, R, t, kind || 'screech')
+    }
+  }
+  ctx.restore()
+}
+
+/** Her earrings, for the caller to put on before her hair. */
+export function drawEarringsBehind(ctx, { R, ids, t = 0 }) {
+  if (!ids?.length) return
+  ctx.save()
+  ctx.scale(-1, 1)
+  for (const id of ids) {
+    const [base, kind] = id.split(':')
+    if (base === 'earrings') drawEarrings(ctx, R, kind || 'hoops', t)
+  }
+  ctx.restore()
+}
+
+/**
+ * The Invisibility Cloak, from the side that is mostly cloak.
+ *
+ * In a portrait it is a collar. From behind it is the whole garment, shoulder
+ * to floor, so it gets its own shape: thin and cold like the other one, with
+ * the robe showing through, and lit along its edges because on something you
+ * can see through the edges are all there is. The figure stands about five head
+ * radii below the middle of her head, and the cloth stops just short of that.
+ */
+export function drawCloakBehind(ctx, R, t) {
+  const TOP = R * 1.32, HEM = R * 4.72
+  const drape = () => {
+    ctx.beginPath()
+    ctx.moveTo(-R * 1.16, TOP + R * 0.2)
+    ctx.quadraticCurveTo(0, TOP - R * 0.24, R * 1.16, TOP + R * 0.2)
+    ctx.bezierCurveTo(R * 1.62, R * 2.5, R * 1.86, R * 3.6, R * 2.02, HEM - R * 0.1)
+    ctx.quadraticCurveTo(R * 1.35, HEM + R * 0.22, R * 0.68, HEM)
+    ctx.quadraticCurveTo(0, HEM + R * 0.24, -R * 0.68, HEM)
+    ctx.quadraticCurveTo(-R * 1.35, HEM + R * 0.22, -R * 2.02, HEM - R * 0.1)
+    ctx.bezierCurveTo(-R * 1.86, R * 3.6, -R * 1.62, R * 2.5, -R * 1.16, TOP + R * 0.2)
+    ctx.closePath()
+  }
+  ctx.save()
+  drape()
+  const g = ctx.createLinearGradient(0, TOP, 0, HEM)
+  g.addColorStop(0, 'rgba(210,228,255,0.5)')
+  g.addColorStop(0.5, 'rgba(170,198,248,0.3)')
+  g.addColorStop(1, 'rgba(150,184,244,0.2)')
+  ctx.fillStyle = g
+  ctx.fill()
+
+  ctx.save()
+  drape(); ctx.clip()
+  const sx = (((t / 2600) % 1) * 6 - 3) * R
+  const sh = ctx.createLinearGradient(sx - R * 0.6, TOP, sx + R * 0.6, TOP + R)
+  sh.addColorStop(0, 'rgba(255,255,255,0)')
+  sh.addColorStop(0.5, 'rgba(255,255,255,0.34)')
+  sh.addColorStop(1, 'rgba(255,255,255,0)')
+  ctx.fillStyle = sh
+  ctx.fillRect(-R * 2.4, TOP - R * 0.3, R * 4.8, R * 4)
+  ctx.strokeStyle = 'rgba(226,238,255,0.3)'
+  ctx.lineWidth = Math.max(0.5, R * 0.04)
+  for (const i of [-3, -2, -1, 1, 2, 3]) {
+    ctx.beginPath()
+    ctx.moveTo(i * R * 0.24, TOP + R * 0.1)
+    ctx.quadraticCurveTo(i * R * 0.4, R * 2.8, i * R * 0.58, HEM + R * 0.2)
+    ctx.stroke()
+  }
+  for (let i = 0; i < 14; i++) {
+    const tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t / 900 + i * 1.7))
+    ctx.fillStyle = rgba('#ffffff', 0.75 * tw)
+    ctx.beginPath()
+    ctx.arc((((i * 7) % 19) / 19 - 0.47) * R * 3, TOP + (0.15 + ((i * 5) % 13) / 15) * (HEM - TOP), R * 0.04, 0, TAU)
+    ctx.fill()
+  }
+  ctx.restore()
+
+  drape()
+  ctx.strokeStyle = 'rgba(236,246,255,0.6)'
+  ctx.lineWidth = Math.max(0.6, R * 0.045)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/**
  * The Invisibility Cloak.
  *
  * The joke is that you can see it. A cloak that actually hid her would be a
@@ -223,13 +342,21 @@ function drawCloak(ctx, R, t) {
   sh.addColorStop(0, 'rgba(255,255,255,0)')
   sh.addColorStop(0.5, 'rgba(255,255,255,0.28)')
   sh.addColorStop(1, 'rgba(255,255,255,0)')
+  // Fading as it falls. In a portrait the frame ends before the cloth does, but
+  // on the full figure it stopped dead at her waist in a straight line.
   ctx.fillStyle = sh
-  ctx.fillRect(-R * 2.4, TOP, R * 4.8, R * 1.5)
+  for (let i = 0; i < 14; i++) {
+    ctx.globalAlpha = 1 - i / 14
+    ctx.fillRect(-R * 2.4, TOP + (R * 1.5 * i) / 14, R * 4.8, (R * 1.5) / 14)
+  }
+  ctx.globalAlpha = 1
 
-  // Stars showing through, on a fixed lattice so they do not crawl.
+  // Stars showing through, on a fixed lattice so they do not crawl. The two
+  // multipliers were 37 and 53, which is one step back and one step on: every
+  // star in the cloak stood in a single diagonal line.
   for (let i = 0; i < 11; i++) {
-    const px = (((i * 37) % 19) / 19 - 0.5) * R * 4
-    const py = TOP + (((i * 53) % 13) / 13) * R * 0.95
+    const px = (((i * 7) % 19) / 19 - 0.5) * R * 4
+    const py = TOP + (((i * 5) % 13) / 13) * R * 0.95
     const tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t / 900 + i * 1.7))
     ctx.fillStyle = rgba('#ffffff', 0.6 * tw)
     ctx.beginPath(); ctx.arc(px, py, R * 0.017, 0, TAU); ctx.fill()
@@ -1365,7 +1492,7 @@ function drawToad(ctx, R, t) {
  * it reads as a sticker across her face — the same mistake the hat band used to
  * make, for the same reason.
  */
-export function drawCirclet(ctx, R, trim, t, hatKind) {
+export function drawCirclet(ctx, R, trim, t, hatKind, stone = true) {
   // Called from drawHead, before the hat goes on. A wide brim comes down as far
   // as -0.5R, over the place a circlet normally sits, so under one of those it
   // rides lower on the brow and shows just beneath the brim.
@@ -1398,6 +1525,8 @@ export function drawCirclet(ctx, R, trim, t, hatKind) {
   ctx.lineWidth = R * 0.016
   ctx.stroke()
 
+  // From behind it is a plain band: the stone is on her brow.
+  if (!stone) { ctx.restore(); return }
   const gy = y + R * 0.09
   glow(ctx, 0, gy, R * 0.3, '#ff9a4a', 0.5 + 0.18 * Math.sin(t / 700))
   gem(ctx, 0, gy, R * 0.09, R * 0.13, '#ff7b3a')

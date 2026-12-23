@@ -71,6 +71,15 @@ Two rules that came out of painful experience:
 
 `src/engine/portrait.js` is the reference implementation. Read it first.
 
+**She is mostly seen from behind.** The maze is the whole game and it shows her
+back, so a curio that only works in the castle portrait is one she cannot see
+while she plays. `drawHeadBack` is the other side of `drawHead`, built from the
+same authored hair, and `drawTrinketsBehind` is the other side of
+`drawTrinkets`. A new curio needs a decision in both, and `headtest.mjs` fails
+until it has one. The head is kept on its own canvas and repainted six times a
+second (`drawHeadBehind`), because the maze is already casting a ray per column;
+only the three curios that never stop moving are drawn every frame.
+
 ## Tests
 
 Playwright harnesses that drive the real built app. No unit tests, no mocks —

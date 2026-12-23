@@ -27,7 +27,7 @@
 //     "painted rather than vector" than any amount of extra geometry.
 
 import { paletteFor } from '../game/wizards.js'
-import { drawTrinkets, drawCirclet } from './trinkets.js'
+import { drawTrinkets, drawTrinketsBehind, drawEarringsBehind, drawCloakBehind, drawCirclet } from './trinkets.js'
 
 const TAU = Math.PI * 2
 
@@ -341,6 +341,144 @@ export function drawHead(ctx, o) {
   ctx.globalCompositeOperation = 'source-atop'
   grain(ctx, -R * 2.0, -R * 2.6, R * 4.0, R * 5.2, (wiz.id || '').length * 13 + 7)
   ctx.restore()
+}
+
+/**
+ * The same head, from behind. This is the one she actually plays with.
+ *
+ * The maze shows her back for the whole game, and for a long time what it
+ * showed was a ball in her hair colour: not her hair, not her hat, and nothing
+ * she had bought. So this is built from the same authored numbers as the face
+ * side — her own locks or her own coils, at the length she chose.
+ *
+ * Seen from behind, her left is on the left. Everything with a side to it is
+ * therefore mirrored: the hair by negating its x, so the light still falls from
+ * the upper left like it does on everything else, and the trinkets by flipping
+ * the canvas, because nobody will catch a frog being lit from the wrong side.
+ *
+ * Takes the same options as drawHead. It leaves out the few curios that never
+ * stop moving, so that what it draws can be kept and reused: the caller puts
+ * those on, either side of it. See drawHeadBehind in wizardSprite.js.
+ */
+export function drawHeadBack(ctx, o) {
+  const { cx, cy, R, wiz, skin, hair = '#6b4326', form, t = 0, trinkets, hairLen = null } = o
+  if (!wiz) return
+  const sk = skin || paletteFor(wiz.skin)
+  const robe = form?.robe || '#6f6fae'
+  const trim = form?.trim || '#cfcff0'
+  const lenK = hairLen == null ? 1 : [0.42, 0.72, 1, 1.42][hairLen] ?? 1
+  const wz = lenK === 1 ? wiz : lengthen(wiz, lenK)
+  const hatKind = trinkets?.includes('witchhat') ? 'witch' : form?.hat
+
+  ctx.save()
+  ctx.translate(cx, cy)
+  // Before the tilt: a cloak hangs from her shoulders, not from her head.
+  if (trinkets?.includes('cloak')) drawCloakBehind(ctx, R, t)
+  ctx.rotate(-(wiz.head.tilt || 0))
+
+  // Ears and the nape, which only cropped hair leaves showing.
+  drawEars(ctx, R, wiz, sk)
+  ctx.beginPath()
+  ctx.ellipse(0, R * 0.1, R * 0.8, R * 0.92, 0, 0, TAU)
+  ctx.fillStyle = shade(sk.base, -0.22)
+  ctx.fill()
+
+  // Long hair hides an earring and cropped hair does not, so these go on first.
+  drawEarringsBehind(ctx, { R, ids: trinkets, t })
+  drawHairBehind(ctx, R, wz, hair)
+
+  const brow = trinkets?.includes('circlet')
+    ? () => drawCirclet(ctx, R, trim, t, hatKind, false)
+    : null
+  if (hatKind && hatKind !== 'none') drawHat(ctx, R, wiz, hatKind, robe, trim, t, brow, true)
+  else brow?.()
+
+  drawTrinketsBehind(ctx, { R, ids: trinkets, form, t, part: 'still' })
+
+  ctx.globalCompositeOperation = 'source-atop'
+  grain(ctx, -R * 2.0, -R * 2.6, R * 4.0, R * 5.2, (wiz.id || '').length * 13 + 7)
+  ctx.restore()
+}
+
+/** The back of a head of hair: a mass, then what falls down it. */
+function drawHairBehind(ctx, R, wiz, hair) {
+  const p = wiz.hairPlan
+  const flip = L => ({ ...L, x: -L.x, sweep: -(L.sweep || 0), curl: -(L.curl || 0) })
+
+  // The mass on the skull, turned like a ball: lit upper left, dark at the nape.
+  const skull = () => {
+    ctx.beginPath()
+    ctx.ellipse(0, -R * 0.18, R * 1.07, R * 1.02, 0, 0, TAU)
+  }
+  skull()
+  const g = ctx.createRadialGradient(-R * 0.4, -R * 0.6, R * 0.1, 0, -R * 0.1, R * 1.25)
+  g.addColorStop(0, shade(hair, 0.22))
+  g.addColorStop(0.5, hair)
+  g.addColorStop(1, shade(hair, -0.5))
+  ctx.fillStyle = g
+  ctx.fill()
+
+  if (p.curls) {
+    // Her coils ring the face, so from behind there is a hole where the face
+    // was. These fill it, at the sizes the authored ones use.
+    const fill = [
+      [-0.36, -0.42, 0.30], [0.34, -0.40, 0.30], [0, -0.16, 0.31],
+      [-0.72, -0.10, 0.28], [0.70, -0.08, 0.28], [-0.40, 0.16, 0.29],
+      [0.38, 0.18, 0.29], [-0.74, 0.36, 0.26], [0.72, 0.38, 0.26],
+      [0, 0.42, 0.29], [-0.36, 0.66, 0.24], [0.34, 0.67, 0.24],
+    ].map(([x, y, r]) => ({ x, y, r }))
+    drawCurls(ctx, R, { curls: [...p.curls.map(c => ({ ...c, x: -c.x })), ...fill] }, hair)
+    return
+  }
+
+  // How far it falls. `back` is the curtain behind her in the portrait and this
+  // is that curtain seen from the other side, so the two have to agree. Hair
+  // with no curtain is cropped, and stops at the nape.
+  const reach = Math.max(0.74, (p.back || 0) * 1.1)
+  const falls = []
+  for (let i = 0; i < 9; i++) {
+    const x = -0.88 + i * 0.22
+    // Outer locks first and the middle last, so it closes over like a curtain.
+    // Uneven ends, or it has been cut with a ruler.
+    const end = reach * (1 - 0.13 * x * x) + (noise(i * 5.3, 11) - 0.5) * 0.14 * reach
+    // From high on the crown, under where any hat sits. Lower down, the tops of
+    // the locks made a line across the back of her head like the edge of a wig.
+    const y = -0.94 + 0.5 * x * x
+    falls.push({ x, y, len: end - y, sweep: x * (reach > 1 ? 0.10 : -0.16), thick: 0.40, curl: x * 0.10 })
+  }
+  falls.sort((a, b) => Math.abs(b.x) - Math.abs(a.x))
+  const side = p.side.map(flip)
+
+  ctx.save()
+  if (typeof ctx.filter === 'string') ctx.filter = `blur(${(R * 0.03).toFixed(2)}px)`
+  for (const L of side) lock(ctx, R, L, shade(hair, -0.2), L.x < 0)
+  // Darkening steadily to the right. Switching from lit to unlit half-way across
+  // put a hard edge down the middle of her head.
+  for (const L of falls) lock(ctx, R, L, shade(hair, -0.1 - 0.16 * L.x), true)
+  ctx.restore()
+
+  ctx.save()
+  ctx.lineCap = 'round'
+  ctx.globalAlpha = 0.5
+  ctx.lineWidth = R * 0.024
+  for (const L of falls) {
+    for (const i of [-1, 1]) {
+      const off = i * L.thick * 0.24
+      ctx.strokeStyle = i < 0 ? shade(hair, 0.32) : shade(hair, -0.5)
+      ctx.beginPath()
+      ctx.moveTo((L.x + off) * R, L.y * R)
+      ctx.quadraticCurveTo((L.x + off + L.sweep * 0.4 + L.curl) * R, (L.y + L.len * 0.55) * R,
+        (L.x + off * 0.6 + L.sweep) * R, (L.y + L.len * 0.92) * R)
+      ctx.stroke()
+    }
+  }
+  ctx.restore()
+
+  // The shine: a soft band round the head, where a curved surface of hair
+  // catches the light. It is most of what says "hair" at forty pixels.
+  shadePainted(ctx, () => {
+    blob(ctx, -R * 0.26, -R * 0.16, R * 0.62, R * 0.17, -0.12, shade(hair, 0.6), 0.42)
+  })
 }
 
 /**
@@ -1049,7 +1187,7 @@ function drawShoulders(ctx, R, wiz, robe, trim) {
  * faces are painted, so a vector hat on top of one is the first thing the eye
  * finds — and it was.
  */
-function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
+function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null, behind = false) {
   const brimY = -R * 0.86
   const col = shade(robe, 0.08)
 
@@ -1111,12 +1249,14 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
   const crownPath = (h, w, lean) => () => {
     ctx.beginPath()
     ctx.moveTo(-w / 2, brimY)
-    ctx.quadraticCurveTo(-w * 0.16, brimY - h * 0.74, lean, brimY - h)
-    ctx.quadraticCurveTo(w * 0.2, brimY - h * 0.46, w / 2, brimY)
+    // From behind, the same hat leans the other way and its two edges swap.
+    ctx.quadraticCurveTo(...(behind ? [-w * 0.2, brimY - h * 0.46] : [-w * 0.16, brimY - h * 0.74]), lean, brimY - h)
+    ctx.quadraticCurveTo(...(behind ? [w * 0.16, brimY - h * 0.74] : [w * 0.2, brimY - h * 0.46]), w / 2, brimY)
     ctx.quadraticCurveTo(0, brimY + R * 0.3, -w / 2, brimY)
     ctx.closePath()
   }
-  const crown = (h, w, lean) => {
+  const crown = (h, w, tip) => {
+    const lean = behind ? -tip : tip
     const path = crownPath(h, w, lean)
     crownClip = path
     path()
@@ -1141,7 +1281,7 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
     rim(() => {
       ctx.beginPath()
       ctx.moveTo(lean, brimY - h * 0.98)
-      ctx.quadraticCurveTo(-w * 0.16, brimY - h * 0.74, -w * 0.49, brimY - R * 0.02)
+      ctx.quadraticCurveTo(...(behind ? [-w * 0.2, brimY - h * 0.46] : [-w * 0.16, brimY - h * 0.74]), -w * 0.49, brimY - R * 0.02)
     }, 0.34, 0.045, path)
   }
 
@@ -1212,7 +1352,8 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
     ctx.restore()
   }
 
-  const star = (sx, sy, size) => {
+  const star = (x, sy, size) => {
+    const sx = behind ? -x : x
     ctx.save()
     ctx.globalAlpha = 0.65 + 0.35 * Math.sin(t / 420)
     ctx.fillStyle = trim
@@ -1230,7 +1371,9 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
     // already take the numbers that say which hat this is.
     brim(R * 3.9, R * 0.19); crown(R * 2.45, R * 1.72, R * 0.62); band(R * 1.72)
     // A buckle rather than a star, because the star belongs to the wide hat and
-    // two hats wearing the same ornament are one hat in two shapes.
+    // two hats wearing the same ornament are one hat in two shapes. It is on
+    // the front.
+    if (behind) { ctx.restore(); return }
     ctx.save()
     const bx = R * 0.1, by = brimY - R * 0.3
     ctx.fillStyle = shade(trim, -0.1)
@@ -1244,6 +1387,36 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
   } else if (kind === 'wide') {
     brim(R * 3.5, R * 0.17); crown(R * 1.5, R * 1.85, R * 0.1); band(R * 1.85)
     star(R * 0.06, brimY - R * 1.52, R * 0.42)
+  } else if (kind === 'hood' && behind) {
+    // No opening from this side: one drape, with a seam down the middle of it.
+    const drape = () => {
+      ctx.beginPath()
+      ctx.moveTo(-R * 1.5, R * 1.75)
+      ctx.bezierCurveTo(-R * 1.5, R * 0.4, -R * 1.3, -R * 1.72, R * 0.14, -R * 1.98)
+      ctx.bezierCurveTo(R * 1.3, -R * 1.72, R * 1.5, R * 0.4, R * 1.5, R * 1.75)
+      ctx.quadraticCurveTo(0, R * 2.4, -R * 1.5, R * 1.75)
+      ctx.closePath()
+    }
+    drape()
+    const g = ctx.createLinearGradient(-R * 1.5, 0, R * 1.5, 0)
+    g.addColorStop(0, shade(col, 0.12)); g.addColorStop(0.42, col); g.addColorStop(1, shade(col, -0.56))
+    ctx.fillStyle = g
+    ctx.fill()
+    felt(drape, [-R * 1.8, -R * 2.2, R * 3.6, R * 4.8], 71)
+    ctx.save()
+    drape(); ctx.clip()
+    ctx.filter = `blur(${Math.max(0.6, R * 0.05)}px)`
+    ctx.lineCap = 'round'
+    for (const [a, b, al, w] of [[0.05, 0, 0.42, 0.07], [-0.6, -0.8, 0.26, 0.14], [0.66, 0.84, 0.32, 0.14]]) {
+      ctx.strokeStyle = rgba('#1a0c18', al)
+      ctx.lineWidth = R * w
+      ctx.beginPath()
+      ctx.moveTo(R * a, -R * 1.7)
+      ctx.quadraticCurveTo(R * b * 1.1, -R * 0.2, R * b, R * 2.3)
+      ctx.stroke()
+    }
+    ctx.restore()
+    rim(drape, 0.2, 0.05)
   } else if (kind === 'hood') {
     // A ring of cloth with the face cut out of it: the outer edge falls to the
     // shoulders, the inner edge arches over the brow and runs down past the
@@ -1360,7 +1533,8 @@ function drawHat(ctx, R, wiz, kind, robe, trim, t, under = null) {
     ctx.fillStyle = sp
     ctx.fillRect(-w, brimY - R, w * 2, R * 1.6)
     ctx.restore()
-    // A stone in the middle band.
+    // A stone in the middle band, on the front of it.
+    if (behind) { ctx.restore(); return }
     const gy = brimY - R * 0.08
     const gg = ctx.createRadialGradient(-R * 0.03, gy - R * 0.04, R * 0.01, 0, gy, R * 0.12)
     gg.addColorStop(0, rgba('#ffffff', 0.9))
@@ -1418,7 +1592,11 @@ function lengthen(wiz, k) {
       ...p,
       back: p.back ? Math.max(0, p.back * k) : p.back,
       side: scale(p.side),
-      curls: p.curls ? { ...p.curls, spread: (p.curls.spread ?? 1) } : p.curls,
+      // Coils do not fall further when they are longer, they stand out further:
+      // the whole cloud grows or tightens round the skull. (This used to spread
+      // the ARRAY into an object, so drawing it threw, and Kestrel at any length
+      // but her own had no hair and no hat.)
+      curls: p.curls?.map(c => ({ ...c, x: c.x * (0.8 + 0.2 * k), y: c.y * (0.8 + 0.2 * k), r: c.r * (0.8 + 0.2 * k) })),
     },
   }
 }

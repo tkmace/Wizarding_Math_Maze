@@ -847,7 +847,7 @@ export default function App() {
 
       {screen === 'game' && maze && profile && (
         <GameView
-          maze={maze} pos={pos} form={form} appearance={profile.appearance}
+          maze={maze} pos={pos} form={form} profile={profile}
           runPoints={run.points} total={profile.totalPoints} stones={profile.stones || 0}
           doorsLeft={doorsLeft} effects={effects} gateMet={gateMet}
           showCompass={profile.settings?.showCompass}

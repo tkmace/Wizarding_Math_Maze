@@ -17,10 +17,10 @@ const ALL = TRINKETS.map(t => t.variants ? `${t.id}:${t.variants[0].key}` : t.id
 // The ten a real player owns, and wears all of, every day.
 const TEN = ['moth', 'pendant', 'circlet', 'spectacles', 'crystal', 'wand', 'witchhat', 'rat', 'toad', 'cat']
 
-function paint(cv, S, ids, { wiz = 'finch', form = 'dragon', frame, sprite, view = 'front' } = {}) {
+function paint(cv, S, ids, { wiz = 'finch', form = 'dragon', frame, sprite, view = 'front', len } = {}) {
   cv.width = cv.height = S
   const ctx = cv.getContext('2d'), face = lookFor({ wizard: wiz })
-  if (sprite) return drawWizard(ctx, { x: S / 2, yBase: S * 0.94, h: S * 0.82, form: formById(form), face, trinkets: ids, t: 2400, moving: false, view })
+  if (sprite) return drawWizard(ctx, { x: S / 2, yBase: S * 0.94, h: S * 0.82, form: formById(form), face, appearance: len == null ? undefined : { hairStyle: len }, trinkets: ids, t: 2400, moving: false, view })
   const f = frame || framingFor(ids)
   drawPortrait(ctx, { cx: S / 2, cy: S * f.cyFrac, R: S * f.rFrac, ...face, form: formById(form), trinkets: ids, t: 2400 })
 }
@@ -41,6 +41,14 @@ cell('cauldron alone — look at her chin', ['cauldron'])
 cell('everything', ALL)
 for (const [form, wiz] of [['apprentice', 'wren'], ['leaf', 'kestrel'], ['dawn', 'lark'], ['frost', 'pip']])
   cell(`circlet, ${form}, ${wiz}`, ['circlet'], { form, wiz })
+
+// From behind, which is how she spends the whole maze. Every wizard, every hat.
+const BACK = { sprite: true, view: 'back', pale: true }
+for (const [wiz, form] of [['wren', 'apprentice'], ['kestrel', 'leaf'], ['rook', 'arch-ember'], ['lark', 'dawn'], ['finch', 'dragon'], ['pip', 'frost'], ['wren', 'shadow']])
+  cell(`behind: ${wiz}, ${form}`, [], { ...BACK, wiz, form })
+cell('behind: everything', ALL, BACK)
+for (const [len, wiz] of [[0, 'finch'], [1, 'finch'], [3, 'finch'], [3, 'wren']])
+  cell(`behind: ${wiz}, length ${len}`, ['witchhat'], { ...BACK, wiz, form: 'apprentice', len })
 
 /**
  * How much of each curio another one lands on.

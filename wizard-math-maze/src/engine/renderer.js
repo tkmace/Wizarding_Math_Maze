@@ -48,7 +48,8 @@ function clipColumns(ctx, cols, yTop, yBot) {
 /**
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} s  scene: { grid, dq, stones, px, py, angle, playerRow,
- *                             playerCol, facing, time, skin, moving, effects }
+ *                             playerCol, facing, time, form, appearance, face,
+ *                             trinkets, moving, effects }
  */
 export function renderFrame(ctx, s) {
   const W = ctx.canvas.width, H = ctx.canvas.height
@@ -137,7 +138,7 @@ export function renderFrame(ctx, s) {
 
   // ── Foreground ──────────────────────────────────────────────────────────────
   drawVignette(ctx, W, H)
-  drawPlayerWizard(ctx, W, H, s.form, s.appearance, s.moving, time, s.lean || 0)
+  drawPlayerWizard(ctx, W, H, s, time)
   drawCrosshair(ctx, W, H, horizonY)
 }
 
@@ -802,13 +803,13 @@ function drawVignette(ctx, W, H) {
  * unmistakably there and being guided, while the corridor and doors ahead stay
  * unobstructed. Any larger and she'd be steering a wizard she couldn't see past.
  */
-function drawPlayerWizard(ctx, W, H, form, appearance, moving, time, lean) {
+function drawPlayerWizard(ctx, W, H, { form, appearance, face, trinkets, moving, lean = 0 }, time) {
   if (!form) return
   drawWizard(ctx, {
     x: W / 2,
     yBase: H * 0.95,
     h: H * 0.235,
-    form, appearance, t: time, moving, lean,
+    form, appearance, face, trinkets, t: time, moving, lean,
     view: 'back',
   })
 }

@@ -9,7 +9,8 @@
 // same character.
 
 import { resolveLook } from '../game/appearance.js'
-import { drawHead, grain, shadeOver, lightOver } from './portrait.js'
+import { drawHead, drawHeadBack, grain, shadeOver, lightOver } from './portrait.js'
+import { drawTrinketsBehind } from './trinkets.js'
 
 const TAU = Math.PI * 2
 
@@ -129,12 +130,13 @@ export function drawWizard(ctx, o) {
   // a caller hands one over, the head below is drawn by engine/portrait.js
   // instead of by the modular rig in this file, so the girl in the wardrobe is
   // recognisably the same person as the girl in the picker. The old rig stays
-  // for callers that have no wizard to draw (the maze, where the figure is
-  // forty pixels tall and the painterly head costs far more than it shows).
+  // for callers that have no wizard to draw.
   //
-  // Only the front view. The painted head has no back of the head yet, and a
-  // face pasted onto a figure walking away is worse than no change at all.
+  // `painted` is the front view and brings the painted cloth with it. The maze
+  // gets the painted head too, from behind, but keeps the plainer robe: see
+  // drawHeadBehind for what that costs and why it does not cost it every frame.
   const painted = face?.wiz && view === 'front'
+  const behind = view === 'back'
 
   const robe = form.robe || '#6f6fae'
   const trim = form.trim || '#cfcff0'
@@ -529,9 +531,13 @@ export function drawWizard(ctx, o) {
     ctx.beginPath()
     ctx.moveTo(-capeW, yShoulder + h * 0.022)
     ctx.bezierCurveTo(-capeW * 0.78, yShoulder - h * 0.026, -capeW * 0.56, yShoulder - h * 0.050, -capeW * 0.38, yShoulder - h * 0.056)
-    // The neckline, dipping in front of the throat.
-    ctx.quadraticCurveTo(-neckHalf * 1.5, yShoulder - h * 0.048, 0, yShoulder - h * 0.004)
-    ctx.quadraticCurveTo(neckHalf * 1.5, yShoulder - h * 0.048, capeW * 0.38, yShoulder - h * 0.056)
+    // The neckline, dipping in front of the throat. Behind, it does not dip:
+    // it stands up across the nape.
+    if (behind) ctx.quadraticCurveTo(0, yShoulder - h * 0.078, capeW * 0.38, yShoulder - h * 0.056)
+    else {
+      ctx.quadraticCurveTo(-neckHalf * 1.5, yShoulder - h * 0.048, 0, yShoulder - h * 0.004)
+      ctx.quadraticCurveTo(neckHalf * 1.5, yShoulder - h * 0.048, capeW * 0.38, yShoulder - h * 0.056)
+    }
     ctx.bezierCurveTo(capeW * 0.56, yShoulder - h * 0.050, capeW * 0.78, yShoulder - h * 0.026, capeW, yShoulder + h * 0.022)
     // A draped hem rather than one smooth curve — cloth gathers where it hangs.
     ctx.quadraticCurveTo(capeW * 0.72, yShoulder + h * 0.086, capeW * 0.42, yShoulder + h * 0.056)
@@ -593,6 +599,10 @@ export function drawWizard(ctx, o) {
   // Below the chin, not behind it — and now below the NECK, sitting in the dip
   // of the neckline where a real cloak is pinned, rather than floating at the
   // throat where the neck itself wants to be.
+  //
+  // At the throat, so not from behind — where for a long time she had one
+  // anyway, and a V-neck, and was walking down the corridor backwards.
+  if (!behind) {
   const clY = yShoulder + h * 0.034
   const clR = h * 0.019
   ctx.beginPath(); ctx.arc(0, clY, clR, 0, TAU)
@@ -607,9 +617,16 @@ export function drawWizard(ctx, o) {
   ctx.globalAlpha = 0.7
   ctx.beginPath(); ctx.arc(-clR * 0.3, clY - clR * 0.33, clR * 0.24, 0, TAU); ctx.fill()
   ctx.globalAlpha = 1
+  }
 
   // ── Staff, held off to one side so it never covers the hat ──
-  if (form.staff && form.staff !== 'none') drawStaff(ctx, h, form.staff, trim, t, stride)
+  // Always the same hand, which from behind is on the other side of the picture.
+  if (form.staff && form.staff !== 'none') {
+    ctx.save()
+    if (behind) ctx.scale(-1, 1)
+    drawStaff(ctx, h, form.staff, trim, t, stride)
+    ctx.restore()
+  }
 
   if (painted) {
     // The painted head brings its own hair, ears, brows and hat, and sits in
@@ -621,6 +638,16 @@ export function drawWizard(ctx, o) {
       wiz: face.wiz, skin: face.skin, eye: face.eye, hair: face.hair,
       form, t, neck: false, shoulders: false, breathe: false, trinkets,
       beard: appearance?.beard || 0, hairLen: appearance?.hairStyle,
+    })
+    drawAura(ctx, h, form.aura, t, trim, 'over')
+    ctx.restore()
+    return
+  }
+
+  if (behind && face?.wiz) {
+    drawHeadBehind(ctx, {
+      cy: headY, R: headR * 1.02, form, t, trinkets,
+      wiz: face.wiz, skin: face.skin, hair: face.hair, hairLen: appearance?.hairStyle,
     })
     drawAura(ctx, h, form.aura, t, trim, 'over')
     ctx.restore()
@@ -713,6 +740,47 @@ export function drawWizard(ctx, o) {
 
   drawAura(ctx, h, form.aura, t, trim, 'over')
   ctx.restore()
+}
+
+// --- Her head, in the maze ----------------------------------------------------
+/** How long a kept head is good for, in ms. The cat's tail moves at this rate. */
+const HEAD_KEEPS = 160
+let kept = null
+
+/**
+ * The painted head from behind, drawn a few times a second and reused between.
+ *
+ * It is a couple of blurs, a grain pass and up to a dozen curios, on a screen
+ * that is already casting a ray per column sixty times a second on a tablet.
+ * None of it changes from one frame to the next, so it is painted onto its own
+ * canvas and stamped. What does move all the time — the wand's sparks, the
+ * crystal, the moth — is cheap, and is drawn on top every frame.
+ *
+ * One entry, not a map: there is one maze and one of her in it.
+ */
+function drawHeadBehind(ctx, o) {
+  const { cy, R, t, trinkets, form, wiz, skin, hair, hairLen } = o
+  const key = [wiz.id, skin?.base, hair, hairLen, form.id, Math.round(R * 4), (trinkets || []).join()].join('|')
+  const side = R * 3.1, up = R * 4.4, down = R * 5.2
+  if (!kept || kept.key !== key || t - kept.at > HEAD_KEEPS || t < kept.at) {
+    const cv = kept?.cv || document.createElement('canvas')
+    const w = Math.ceil(side * 2), hh = Math.ceil(up + down)
+    // Setting the size clears the canvas AND its clips and transforms, so a
+    // drawing that failed half-way cannot spoil every one after it.
+    cv.width = w; cv.height = hh
+    const c = cv.getContext('2d')
+    drawHeadBack(c, { cx: side, cy: up, R, wiz, skin, hair, hairLen, form, t, trinkets })
+    kept = { key, cv, at: t }
+  }
+  const moving = part => {
+    ctx.save()
+    ctx.translate(0, cy)
+    drawTrinketsBehind(ctx, { R, ids: trinkets, form, t, part })
+    ctx.restore()
+  }
+  moving('under')
+  ctx.drawImage(kept.cv, -side, cy - up)
+  moving('over')
 }
 
 // --- Face ---------------------------------------------------------------------
