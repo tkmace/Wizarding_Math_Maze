@@ -17,6 +17,13 @@ export const CREATURES = [
     horns: true, wings: false, taunt: 'A golem of chalk and slate grinds awake.' },
 ]
 
+/** Where a creature's eyes are, in its own heights: up from its feet, and across. */
+export const eyesOf = c => ({
+  y: 0.5,
+  r: c.eyes === 1 ? 0.15 : 0.095,
+  x: c.eyes === 1 ? [0] : c.eyes === 2 ? [-0.14, 0.14] : [-0.19, 0, 0.19],
+})
+
 export const randomCreature = () => CREATURES[Math.floor(Math.random() * CREATURES.length)]
 
 /**
@@ -24,9 +31,10 @@ export const randomCreature = () => CREATURES[Math.floor(Math.random() * CREATUR
  *                 aura, so the pressure is visible rather than only numeric
  * @param o.hit    0..1 recent-hit flash, for squash and a white flash
  * @param o.dying  0..1 defeat animation
+ * @param o.blank  leave the pupils out, for a painting whose eyes are drawn live
  */
 export function drawCreature(ctx, o) {
-  const { x, y, h, creature: c, t = 0, charge = 0, hit = 0, dying = 0 } = o
+  const { x, y, h, creature: c, t = 0, charge = 0, hit = 0, dying = 0, blank = false } = o
   if (!c) return
 
   const breathe = 1 + Math.sin(t / 420) * 0.035
@@ -302,15 +310,14 @@ export function drawCreature(ctx, o) {
   // Big, white, glossy. The old ones were 6% of the height and read as pinholes;
   // these are the creature's whole personality, so they get the same catchlight
   // treatment as the wizards.
-  const eyeY = -h * 0.5
-  const one = c.eyes === 1
-  const eR = h * (one ? 0.15 : 0.095)
-  const spread = one ? [0] : c.eyes === 2 ? [-h * 0.14, h * 0.14] : [-h * 0.19, 0, h * 0.19]
+  const { y: eyeAt, r: eyeR, x: eyeX } = eyesOf(c)
+  const eyeY = -h * eyeAt, eR = h * eyeR, spread = eyeX.map(v => v * h)
   const look = Math.sin(t / 700) * eR * 0.22
   for (const ex of spread) {
     ctx.beginPath(); ctx.ellipse(ex, eyeY, eR, eR * 1.06, 0, 0, TAU)
     ctx.fillStyle = '#fffbe8'; ctx.fill()
     outline(ctx, h, '#c9b68e', 0.55)
+    if (blank) continue
     ctx.beginPath(); ctx.arc(ex + look, eyeY + eR * 0.1, eR * 0.55, 0, TAU)
     ctx.fillStyle = '#1a0e08'; ctx.fill()
     ctx.fillStyle = '#ffffff'

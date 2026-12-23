@@ -380,6 +380,11 @@ place can be recognised, and the minimap uses the same colours. `wallsheet.html`
 lays them all out, `mazesheet.html` stands in the difficult places, and
 `walltest.mjs` checks the joins.
 
+**The portraits watch her, and never judge her.** Their eyes are painted blank
+and drawn live over the top (`drawGazes`), so they follow her, blink, and wink
+at somebody who stops to look. Do not make them react to answers: a picture that
+is pleased when she is right is one that is disappointed when she is not.
+
 `drawWallColumn` fills pixels by hand on purpose. One `drawImage` per column is
 the usual way and it made the whole frame two to three times slower.
 

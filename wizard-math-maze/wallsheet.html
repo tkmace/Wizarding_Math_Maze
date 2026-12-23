@@ -5,11 +5,11 @@
 // Every wall section, a wing to a row, butted together with no gap: if two of
 // them do not join, it shows here and nowhere else. The last row runs all four
 // wings into each other.
-import { WINGS, wallTexture, sectionCanvas } from '/src/engine/walls.js'
+import { WINGS, wallTexture, sectionCanvas, sitterEyes, drawEye } from '/src/engine/walls.js'
 const out = document.getElementById('out'), all = { left: 1e9 }
 const row = (title, list) => {
   const h = document.createElement('h3'); h.textContent = title; const d = document.createElement('div'); d.className = 'r'
-  for (const [w, p] of list) { const c = sectionCanvas(wallTexture(w, p, 'golden', all)); c.style.width = c.style.height = '230px'; d.append(c) }
+  for (const [w, p] of list) { const c = sectionCanvas(wallTexture(w, p, 'golden', all)); c.style.width = c.style.height = '230px'; if (p.startsWith('portrait')) { const e = sitterEyes(p); for (const u of e.u) drawEye(c.getContext('2d'), u * c.width, e.v * c.width, e.ru * c.width, e.rv * c.width, 0, 0.2, 0, e.creature.body, h => h) }; d.append(c) }
   out.append(h, d)
 }
 WINGS.forEach((w, i) => row(w.id, ['plain', w.pieces[0], w.pieces[1], 'worn', w.pieces[2], w.pieces[3]].map(p => [i, p === 'portrait' ? `portrait${i}` : p])))

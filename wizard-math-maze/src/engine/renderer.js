@@ -1,6 +1,6 @@
 import { castRay, FOV } from './raycaster.js'
 import { WALL, DOOR, END, cellKey } from '../game/maze.js'
-import { WINGS, SPILL, FACES, wallTexture, drawWallColumn, wingAt, pieceAt, hash } from './walls.js'
+import { WINGS, SPILL, FACES, wallTexture, drawWallColumn, sitterEyes, eyelids, drawEye, wingAt, pieceAt, hash } from './walls.js'
 import { drawWizard } from './wizardSprite.js'
 import { drawCreature } from './creatureSprite.js'
 
@@ -76,6 +76,7 @@ let painted = 0
 export function renderFrame(ctx, scene) {
   const s = {
     ...scene,
+    her: { x: scene.px, y: scene.py },
     px: scene.px - Math.cos(scene.angle) * CAM_BACK,
     py: scene.py - Math.sin(scene.angle) * CAM_BACK,
   }
@@ -165,6 +166,7 @@ export function renderFrame(ctx, scene) {
   }
 
   drawFlames(ctx, s, W, H, horizonY, zbuf, fov, faces)
+  drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces)
 
   // ── Sprites, far to near ────────────────────────────────────────────────────
   // Everything here is occlusion-tested against the WALLS, which is why a stone
@@ -350,7 +352,8 @@ function lookAtFace(s, hit, id, budget) {
   const which = hit.side ? (fwd > 0 ? 1 : 0) : (fwd > 0 ? 3 : 2)
   const wing = wingAt(grid, clamp(row, 0, grid.length - 1), clamp(col, 0, grid[0].length - 1))
   const piece = hit.hitCell === DOOR ? 'plain' : pieceAt(wing, row, col, which)
-  const tex = wallTexture(wing, piece, s.nest, budget, s.aspect) || wallTexture(wing, 'plain', s.nest, { left: 1 }, s.aspect)
+  const own = wallTexture(wing, piece, s.nest, budget, s.aspect)
+  const tex = own || wallTexture(wing, 'plain', s.nest, { left: 1 }, s.aspect)
   // wallX runs with the axis, so on two of the four faces it runs right to left.
   const flip = hit.side ? fwd > 0 : fwd < 0
   // Is there a wall coming towards us at either end? Then that end is a corner.
@@ -360,7 +363,8 @@ function lookAtFace(s, hit, id, budget) {
   }
   const lo = solid(-1), hi = solid(1)
   return {
-    id, tex, flip, piece, near: Infinity, last: null,
+    // `piece` is what is SHOWING, so nothing live is drawn on bare stone.
+    id, tex, flip, piece: own ? piece : 'plain', near: Infinity, last: null,
     cornerL: flip ? hi : lo, cornerR: flip ? lo : hi,
     dim: hit.side ? 0.13 : 0,
     x: hit.mapX + (hit.side ? 0.5 : fwd > 0 ? 0 : 1),
@@ -390,10 +394,48 @@ function drawWallSlice(out, W, H, x, top, wallH, hit, perp, f) {
   const span = f.last === null ? 0 : Math.abs(u - f.last)
   f.last = u
   // Distance, which way it faces, and the dark that gathers in a corner.
-  let light = (1 - clamp((perp - 0.8) / 8.5, 0, 0.9)) * (1 - f.dim)
+  let light = lightAt(perp, f)
   if (f.cornerL && u < 0.22) light *= 1 - 0.42 * (1 - u / 0.22)
   if (f.cornerR && u > 0.78) light *= 1 - 0.42 * (1 - (1 - u) / 0.22)
   drawWallColumn(out, W, H, x, top, wallH, f.tex, u, span, ((1 - light) * 256) | 0, FOG_PX)
+}
+
+/** How bright a wall is at this distance: shared by the paint and what is drawn over it. */
+const lightAt = (perp, f) => (1 - clamp((perp - 0.8) / 8.5, 0, 0.9)) * (1 - f.dim)
+
+/** The live part of a portrait: its eyes. See walls.js. */
+function drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces) {
+  const fog = PAL.fog.split(',').map(Number)
+  for (const f of faces.values()) {
+    if (!f.piece.startsWith('portrait')) continue
+    const { creature, u, v, ru, rv } = sitterEyes(f.piece, s.aspect)
+    const way = f.flip ? -1 : 1
+    const spot = across => project(s, W, H, horizonY,
+      f.x + (f.vertical ? 0 : (across - 0.5) * way), f.y + (f.vertical ? (across - 0.5) * way : 0), fov)
+
+    // Where she is as the sitter sees it: along the wall, and out from it.
+    const along = (f.vertical ? s.her.y - f.y : s.her.x - f.x) * way
+    const out = Math.abs(f.vertical ? s.her.x - f.x : s.her.y - f.y)
+    const gx = clamp((along / (out + 0.35)) * 1.3, -1, 1)
+    const gy = clamp(0.75 - Math.hypot(along, out) * 0.16, 0.1, 0.7)      // she is a good deal shorter
+    const facing = f.vertical ? Math.abs(Math.cos(s.angle)) : Math.abs(Math.sin(s.angle))
+    const lids = eyelids(hash(f.a, f.b, f.vertical ? 1 : 2), u.length, s.time, out < 0.75 && Math.abs(along) < 0.3 && facing > 0.96)
+
+    u.forEach((at, i) => {
+      const p = spot(at), l = spot(at - ru), r = spot(at + ru)
+      if (!p || !l || !r) return
+      const rx = (r.x - l.x) / 2, ry = rv * p.size
+      if (rx < 0.4) return
+      const cols = []
+      for (let x = Math.max(0, Math.floor(l.x)); x <= Math.min(W - 1, Math.ceil(r.x)); x++) if (p.perp < zbuf[x] + 0.12) cols.push(x)
+      const light = lightAt(p.perp, f)
+      const ink = hex => `rgb(${[1, 3, 5].map((k, c) => Math.round(fog[c] + (parseInt(hex.slice(k, k + 2), 16) - fog[c]) * light)).join()})`
+      const y = horizonY - p.size * EYE + p.size * v
+      ctx.save()
+      if (clipColumns(ctx, cols, y - ry * 1.5, y + ry * 1.5)) drawEye(ctx, (l.x + r.x) / 2, y, rx, ry, gx, gy, lids[i], creature.body, ink)
+      ctx.restore()
+    })
+  }
 }
 
 /** The live part of a torch: its flame, and the light round it. */

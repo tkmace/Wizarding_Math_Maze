@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><title>portraits</title>
+<style>body{margin:0;background:#0b0a22;color:#c8a4ff;font:12px system-ui;padding:10px}
+#out{display:grid;grid-template-columns:repeat(4,400px);gap:8px}canvas{display:block;width:400px;height:224px}</style></head><body><div id="out"></div>
+<script type="module">
+// The portraits, a creature to a row: seen on the way past, from either side,
+// face to face, and mid-wink. The corridor runs along under one wall and the
+// sitters are found, not placed, so this is what the game really hangs there.
+import { renderFrame } from '/src/engine/renderer.js'
+import { pieceAt, wingAt, eyelids, hash } from '/src/engine/walls.js'
+import { WALL, PATH, FACING_ANGLES } from '/src/game/maze.js'
+import { formById } from '/src/game/skins.js'
+import { lookFor } from '/src/game/wizards.js'
+
+const corridor = (n, row) => { const g = Array.from({ length: n }, () => Array(n).fill(WALL)); for (let c = 1; c < n - 1; c++) g[row][c] = PATH; return g }
+/** Somewhere a given sitter hangs on the north wall, with room to walk past. */
+export function find(sitter) {
+  for (let n = 19; n < 60; n += 2) for (let row = 1; row < n - 1; row += 2) for (let c = 5; c < n - 5; c += 2) {
+    const grid = corridor(n, row)
+    if (pieceAt(wingAt(grid, row, c), row, c, 0) === `portrait${sitter}`) return { grid, row, c }
+  }
+}
+window.find = find
+window.view = (ctx, { grid, row, c }, dx, facing, time) => renderFrame(ctx, {
+  grid, dq: {}, stones: {}, px: c + 0.5 + dx, py: row + 0.5, angle: FACING_ANGLES[facing], playerRow: row, playerCol: c, facing, time,
+  form: formById('dragon'), appearance: {}, face: lookFor({ wizard: 'wren' }), trinkets: [], moving: false, effects: [], gateMet: true, lean: 0,
+})
+window.when = ({ row, c }, eyes, met, want) => { for (let t = 0; t < 60000; t += 20) { const l = eyelids(hash(c, row - 1, 2), eyes, t, met); if (want(l)) return t } return 0 }
+const show = (label, ...a) => {
+  const d = document.createElement('div'), cv = document.createElement('canvas'); cv.width = 960; cv.height = 538
+  for (let i = 0; i < 14; i++) window.view(cv.getContext('2d'), ...a)
+  d.append(cv, label); document.getElementById('out').append(d)
+}
+for (let k = 0; k < 4; k++) {
+  const at = find(k); if (!at) { console.log('no sitter', k); continue }
+  const eyes = [2, 2, 3, 1][k], open = window.when(at, eyes, false, l => l.every(v => !v))
+  show('coming up to it', at, -1, 0, open)
+  show('from the left', at, -0.42, 3, open)
+  show('from the right', at, 0.42, 3, open)
+  show(eyes > 1 ? 'a wink' : 'a blink', at, 0, 3, window.when(at, eyes, true, l => l[l.length - 1] === 1 && (eyes === 1 || !l[0])))
+}
+window.__done = true
+</script></body></html>

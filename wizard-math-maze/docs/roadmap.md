@@ -62,6 +62,14 @@ harder, with a boss door that needs several answers in a row — would give the
 long game a shape it does not have. Interacts with the exit gate and the rank
 ladder; think before building.
 
+## A fifth wing  **[tabled, Dec 2026]**
+
+The maze is papered in four wings, a quarter each (`src/engine/walls.js`). The
+idea is that Camille designs a fifth: a theme, a stone and a carpet colour, and
+four things to hang on the walls. Either a secret room in the middle where the
+four meet, or a swap, where each maze uses four of the five. Tom put it to one
+side to work on the game itself first, and expects to come back to it.
+
 ## Leaderboard
 
 Asked for, and the riskiest thing on this list against the one rule. A

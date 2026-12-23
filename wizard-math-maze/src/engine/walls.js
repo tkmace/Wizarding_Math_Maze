@@ -1,5 +1,5 @@
 import { grain } from './portrait.js'
-import { drawCreature, CREATURES } from './creatureSprite.js'
+import { drawCreature, eyesOf, CREATURES } from './creatureSprite.js'
 import { drawCrest } from './nestCrest.js'
 import { nestById } from '../game/nests.js'
 
@@ -85,7 +85,9 @@ export function pieceAt(wing, row, col, face) {
   const h = hash(col, row, face)
   const [dr, dc] = FACES[face]
   if ((row + dr + col + dc) % 2 === 0 || h % 100 >= 82) return h & 256 ? 'plain' : 'worn'
-  const piece = WINGS[wing].pieces[(hash(col, row) + face) % 4]
+  // Its own number (the 9), not h again. Face 0 made the two the same, so which
+  // piece it was settled who the sitter was, and a north wall only ever had two.
+  const piece = WINGS[wing].pieces[(hash(col, row, 9) + face) % 4]
   return piece === 'portrait' ? `portrait${h % 4}` : piece
 }
 
@@ -213,7 +215,79 @@ function glow(ctx, x, y, r, col, alpha) {
   ctx.fillRect(x - r, y - r, r * 2, r * 2)
 }
 
+// --- The portraits' eyes ------------------------------------------------------------
+// The paintings are painted once, like everything else on a wall, but without
+// pupils. Those are drawn live on top, so a creature can blink and can follow
+// her with its eyes as she goes by.
+//
+// They only ever watch and blink, and now and then wink at somebody who has
+// stopped to look. They must never react to an ANSWER. A picture that looks
+// pleased when she is right is a picture that looks disappointed when she is not.
+
+/** The sitter: how tall, and where its feet are, in fractions of a section. */
+const SITTER = { h: 0.54 * 0.86, foot: 0.2 + 0.54 * 1.02 }
+
+/** Which creature a portrait is of, and its eyes as places on the section. */
+export function sitterEyes(piece, aspect = 1) {
+  const creature = CREATURES[+piece.slice(-1) % CREATURES.length], e = eyesOf(creature)
+  const { sx, sy } = squeeze(Math.round(aspect * 10) / 10)
+  const v = SITTER.foot - SITTER.h * e.y
+  return {
+    creature, v: MIDDLE + (v - MIDDLE) * sy, ru: SITTER.h * e.r * sx, rv: SITTER.h * e.r * 1.06 * sy,
+    u: e.x.map(x => 0.5 + x * SITTER.h * sx),
+  }
+}
+
+/**
+ * How shut each eye is, 0 to 1. Every sitter keeps its own time, so a corridor
+ * of them never blinks together, and a short one so that it is seen.
+ *
+ * @param met whether she has stopped in front of it and is looking at it. Then
+ *   every third blink is a wink: one eye, and slower, so it cannot be missed.
+ */
+export function eyelids(seed, eyes, time, met) {
+  const every = 2600 + (seed % 7) * 420, at = time + (seed % 5000), n = Math.floor(at / every), k = at % every
+  const wink = met && eyes > 1 && n % 3 === 0, lasts = wink ? 620 : 190
+  // Quickly down, held for a moment, quickly up.
+  const shut = k < lasts ? Math.min(1, Math.sin((Math.PI * k) / lasts) * 1.7) : 0
+  return Array.from({ length: eyes }, (_, i) => (wink && i !== eyes - 1 ? 0 : shut))
+}
+
+/**
+ * One live eye, over the blank one in the painting.
+ *
+ * @param rx,ry  its size on the screen, narrower down a side wall
+ * @param gx,gy  where it is looking, -1..1 each way
+ * @param shut   0..1
+ * @param ink    turns a colour into that colour at this distance
+ */
+export function drawEye(ctx, x, y, rx, ry, gx, gy, shut, body, ink) {
+  const dot = (dx, dy, r) => { ctx.beginPath(); ctx.ellipse(x + dx * rx, y + dy * ry, rx * r, ry * r, 0, 0, TAU); ctx.fill() }
+  if (shut < 0.97) {
+    const px = gx * 0.36, py = 0.06 + gy * 0.3
+    ctx.fillStyle = ink('#1a0e08'); dot(px, py, 0.55)
+    ctx.fillStyle = ink('#ffffff'); dot(px - 0.18, py - 0.22, 0.19)
+    if (ry > 5) dot(px + 0.22, py + 0.22, 0.09)
+  }
+  if (shut <= 0.03) return
+  ctx.save()
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.clip()
+  // The edge of the lid is a curve that starts arched over the eye and ends
+  // bowed under it, like a real one going round a ball.
+  const edge = y - ry * 1.05 + ry * 1.25 * shut, bow = ry * (shut * 1.35 - 0.5)
+  const lid = () => { ctx.moveTo(x - rx * 1.1, edge); ctx.quadraticCurveTo(x, edge + bow, x + rx * 1.1, edge) }
+  ctx.beginPath(); lid(); ctx.lineTo(x + rx * 1.1, y - ry * 1.2); ctx.lineTo(x - rx * 1.1, y - ry * 1.2); ctx.closePath()
+  ctx.fillStyle = ink(body); ctx.fill()
+  ctx.beginPath(); lid()
+  ctx.strokeStyle = ink('#1a0e08'); ctx.lineWidth = Math.max(0.8, ry * 0.15); ctx.stroke()
+  ctx.restore()
+}
+
 // --- Painting a section -------------------------------------------------------------
+const MIDDLE = 0.47
+const FIXED = { shelf: 0.905, ivy: 0.05, mushrooms: 0.905, torch: 0.385 }
+const squeeze = shape => ({ sx: Math.min(1, 1 / shape), sy: Math.min(1, shape) })
+
 function paint(ctx, w, wing, piece, nest, shape) {
   const S = TEX
   // One stream of numbers per section, so it is painted the same every time.
@@ -229,9 +303,9 @@ function paint(ctx, w, wing, piece, nest, shape) {
   ctx.save()
   // Narrower on a wide screen, shorter on a tall one, about whatever the piece
   // is fixed by: a bookcase stands on the plinth and ivy hangs from the cornice.
-  const fix = S * ({ shelf: 0.905, ivy: 0.05, mushrooms: 0.905, torch: 0.385 }[kind] ?? 0.47)
+  const fix = S * (FIXED[kind] ?? MIDDLE), { sx, sy } = squeeze(shape)
   ctx.translate(S / 2, fix)
-  ctx.scale(Math.min(1, 1 / shape), Math.min(1, shape))
+  ctx.scale(sx, sy)
   ctx.translate(-S / 2, -fix)
   PIECES[kind]?.(ctx, S, w, rnd, { wing, nest, sitter: +piece.slice(-1) })
   ctx.restore()
@@ -398,7 +472,7 @@ const PIECES = {
     ctx.fillStyle = ramp(ctx, 0, y, 0, y + H, '#3f5b6e', '#6d6a62', '#2d2436')
     ctx.fillRect(x, y, W, H)
     glow(ctx, x + W * 0.36, y + H * 0.3, W * 0.6, '255,240,200', 0.35)
-    drawCreature(ctx, { x: S / 2, y: y + H * 1.02, h: H * 0.86, creature: CREATURES[sitter % CREATURES.length], t: 0 })
+    drawCreature(ctx, { x: S / 2, y: S * SITTER.foot, h: S * SITTER.h, creature: CREATURES[sitter % CREATURES.length], t: 0, blank: true })
     ctx.fillStyle = ramp(ctx, x, y, x + W, y + H, 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0)', 'rgba(20,8,0,0.3)')
     ctx.fillRect(x, y, W, H)
     ctx.restore()

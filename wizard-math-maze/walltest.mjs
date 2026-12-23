@@ -89,6 +89,60 @@ check(r.share > 0.6, `most of the walls she turns to face have something on them
 check(r.left > 0.6, `an opening on her left can be seen without turning (${Math.round(r.left * 100)}% of that quarter of the screen)`)
 check(r.right > 0.6, `and on her right (${Math.round(r.right * 100)}%)`)
 check(r.foot < 0.85, `a wall right in front of her stands on a floor she can see (${Math.round(r.foot * 100)}% down)`)
+// ── The portraits' eyes ──
+// They are drawn apart from the paintings, over eyes painted blank, so the ways
+// this goes wrong are a stare with nothing in it and pupils that slide off.
+await page.goto('http://localhost:4241/gazesheet.html')
+await page.waitForFunction(() => window.__done, { timeout: 60000 })
+const g = await page.evaluate(async () => {
+  const { eyelids, sitterEyes } = await import('/src/engine/walls.js')
+  const { FOV } = await import('/src/engine/raycaster.js')
+  const cv = document.createElement('canvas'); cv.width = 960; cv.height = 538
+  const ctx = cv.getContext('2d', { willReadFrequently: true })
+  // How much of the eyes is white, how much is pupil, and which way it leans.
+  // (Not the horns or the teeth: only what is level with the eyes themselves.)
+  const eyes = (k, dx) => {
+    const { v, rv, u, ru } = sitterEyes(`portrait${k}`, 960 / (2 * Math.tan(FOV / 2)) / (538 * 0.62))
+    const size = (538 * 0.62) / 0.92, wide = 960 / (2 * Math.tan(FOV / 2)) / 0.92
+    const y = Math.round(538 * 0.42 - size * 0.52 + size * v), h = Math.round(rv * size * 0.8)
+    let white = 0, ink = 0, lean = 0
+    for (const at of u) {
+      const x = 480 + (at - 0.5 - dx) * wide, w = ru * wide * 0.92
+      const d = ctx.getImageData(Math.round(x - w), y - h, Math.round(w * 2), h * 2)
+      for (let i = 0; i < d.data.length; i += 4) {
+        const [r, g, b] = [d.data[i], d.data[i + 1], d.data[i + 2]]
+        if (r > 205 && g > 200 && b > 165) white++
+        if (r + g + b < 95) { ink++; lean += ((i / 4) % d.width) / d.width - 0.5 }
+      }
+    }
+    return { white, ink, lean: lean / ink }
+  }
+  const out = { found: 0, lean: [], blank: 0, shut: 0 }
+  for (let k = 0; k < 4; k++) {
+    const at = window.find(k); if (!at) continue
+    out.found++
+    const n = [2, 2, 3, 1][k], open = window.when(at, n, false, l => l.every(v => !v))
+    for (let i = 0; i < 12; i++) window.view(ctx, at, -0.42, 3, open)
+    const left = eyes(k, -0.42); window.view(ctx, at, 0.42, 3, open); const right = eyes(k, 0.42)
+    out.lean.push([left.lean, right.lean])
+    // Twelve seconds of standing in front of it.
+    for (let t = 0; t < 12000; t += 90) { window.view(ctx, at, 0, 3, t); const e = eyes(k, 0); if (e.white > 40 && e.ink < e.white * 0.12) out.blank++; if (e.white < left.white * 0.3) out.shut++ }
+  }
+  // A row of twelve, for a minute: how often do most of them blink at once?
+  let together = 0
+  for (let t = 0; t < 60000; t += 50) { let s = 0; for (let i = 0; i < 12; i++) if (eyelids(i * 7919 + 13, 2, t, false)[0] > 0.5) s++; if (s > 6) together++ }
+  out.together = together
+  out.winks = { stopped: 0, passing: 0 }
+  for (let t = 0; t < 60000; t += 50) for (const [k, met] of [['stopped', true], ['passing', false]]) { const l = eyelids(4242, 2, t, met); if (l[1] > 0.5 && !l[0]) out.winks[k]++ }
+  return out
+})
+check(g.found === 4, `all four sitters hang somewhere (${g.found})`)
+check(g.lean.every(([l, r]) => l < -0.02 && r > 0.02), `their eyes follow her from left to right (${g.lean.map(p => p.map(v => v.toFixed(2)).join('→')).join(', ')})`)
+check(g.blank === 0, `an open eye always has something in it (${g.blank} blank stares)`)
+check(g.shut > 0, 'and they do blink')
+check(g.together === 0, 'but not all at once')
+check(g.winks.stopped > 0 && g.winks.passing === 0, 'a wink is for somebody who stopped to look')
+
 console.log(bad ? `${bad} FAILED` : 'all good')
 await b.close()
 process.exit(bad ? 1 : 0)
