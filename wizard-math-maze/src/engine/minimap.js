@@ -1,4 +1,4 @@
-import { WALL, DOOR, END, START, cellKey } from '../game/maze.js'
+import { WALL, DOOR, END, START, GREAT_RUNE, cellKey } from '../game/maze.js'
 import { WINGS, wingAt } from './walls.js'
 
 /**
@@ -58,7 +58,7 @@ export function renderMinimap(ctx, { grid, dq, seen, stones, row, col, facing, t
       if (stone && cs >= 6) {
         // The great one is gold and twice the size, so a glance at the map
         // says where the detour is worth taking.
-        const great = stone !== true && stone > 1
+        const great = stone !== true && stone >= GREAT_RUNE
         ctx.fillStyle = great ? '#ffcb45' : '#5ad9ff'
         ctx.beginPath()
         ctx.arc(x + cs / 2, y + cs / 2, Math.max(1.2, cs * (great ? 0.3 : 0.18)), 0, Math.PI * 2)

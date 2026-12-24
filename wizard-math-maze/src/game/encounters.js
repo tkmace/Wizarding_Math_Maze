@@ -70,9 +70,25 @@ export function encounterAt(state, stepsTaken, cell) {
   return rollEncounter(state, stepsTaken)
 }
 
+/**
+ * Does she want creatures at all?
+ *
+ * On unless she has said otherwise. Something jumping out is the best part of
+ * the maze for one child and the reason another one stops playing, and with them
+ * off nothing else changes: same doors, same gate, same way out. What she goes
+ * without is only what they carry.
+ */
+export const creaturesOn = profile => profile?.settings?.creatures !== false
+
 /** She backed away; the creature keeps the square for a few steps. */
 export function holdEncounter(state, stepsTaken, cell, enc) {
   if (!state || !enc) return
+  // Backing away from the SAME creature again does not start its clock again.
+  // It did, and in a short dead end with the creature across the mouth of it
+  // every "no, thank you" bought three more steps of being asked. A child with
+  // no runes could only get out by playing, which is the one thing the note
+  // above HOLD_STEPS says can never happen.
+  if (state.hold?.key === cell && stepsTaken < state.hold.until) return
   state.hold = {
     key: cell,
     until: stepsTaken + HOLD_STEPS,
@@ -249,12 +265,17 @@ export function sneakOffer(diff, profile, ops) {
   }
 }
 
-/** Reward for winning: the questions' own value plus a bravery bonus. */
+/**
+ * Reward for winning: the questions' own value plus a bravery bonus, and a rune
+ * stone every time. It used to be a rune just under half the time. Creatures can
+ * be switched off now, so the switch has to be able to say what they bring, and
+ * "sometimes" is not something a child can weigh up.
+ */
 export function encounterReward(earned, perks) {
   const bonus = roundPts(earned * 0.5)
   return {
     points: roundPts((earned + bonus) * (perks?.fortune || 1)),
-    stone: Math.random() < 0.45 ? 1 : 0,
+    stone: 1,
   }
 }
 

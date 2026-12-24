@@ -299,7 +299,37 @@ who presses the big button without reading what is set.
 
 `warmtest.mjs` has the rules, and `stucktest.mjs` has them in the real app.
 
+## The room behind the bookcase
+
+Camille's idea. `hideRoom` in `maze.js` walls up one of the maze's own dead ends,
+and what closes it is a bookcase with light round it. Pushing it sinks it into
+the floor; rune stones in the doorway, and a spellbook in the room whose one sum
+pays double. The first one is guaranteed, after that about every other maze.
+
+- **It is WALL on the grid until it opens**, so the map, the compass and the door
+  count cannot give it away and nothing else has to know about it.
+- **It is outside the exit gate's arithmetic.** Finding it only helps; missing it
+  costs nothing. The runes are for finding it and the points are for the sum, so
+  a child who cannot do the sum still comes away with something.
+- **Nothing explains it.** There is a line at the bottom of the screen when she is
+  standing in front of it, and no card.
+
+## A tap must finish where it began
+
+`src/ui/ghostTap.js`, for the whole app. The arrow pad acts on finger-DOWN, so a
+door can open under a finger still on the glass, and the phone then clicks
+whatever is there when it lifts. On an iPhone that is the 8 or the 0, and 12
+became 812. Do not fix this again in one component: anything that appears under
+a finger has it, and some of those buttons spend runes.
+
 ## Encounters, and the three ways out
+
+They can be switched off in the castle (`settings.creatures`, on by default).
+Neither state is called easy or brave. A creature that is beaten always leaves a
+rune, so the switch can say plainly what they bring.
+
+Backing away twice from the same creature must not restart its countdown
+(`holdEncounter`): in a dead end that was a trap for anyone without runes.
 
 A creature interrupts without being asked for, so the card always offers all
 three and the middle one is the only one that costs anything:

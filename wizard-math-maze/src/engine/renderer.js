@@ -1,6 +1,6 @@
 import { castRay, FOV } from './raycaster.js'
-import { WALL, DOOR, END, cellKey } from '../game/maze.js'
-import { WINGS, SPILL, FACES, wallTexture, drawWallColumn, sitterEyes, eyelids, drawEye, wingAt, pieceAt, hash } from './walls.js'
+import { WALL, DOOR, END, GREAT_RUNE, cellKey } from '../game/maze.js'
+import { WINGS, SPILL, FACES, wallTexture, drawWallColumn, sitterEyes, eyelids, drawEye, wingAt, pieceAt, sectionCanvas, hash } from './walls.js'
 import { drawWizard } from './wizardSprite.js'
 import { drawCreature } from './creatureSprite.js'
 
@@ -166,6 +166,7 @@ export function renderFrame(ctx, scene) {
   }
 
   drawFlames(ctx, s, W, H, horizonY, zbuf, fov, faces)
+  drawShelfLight(ctx, s, W, H, horizonY, zbuf, fov, faces)
   drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces)
 
   // ── Sprites, far to near ────────────────────────────────────────────────────
@@ -179,6 +180,8 @@ export function renderFrame(ctx, scene) {
   drawStones(ctx, s, W, H, horizonY, zbuf, fov, exitZ, Infinity)
   drawExitGlow(ctx, s, W, H, horizonY, zbuf, s.gateMet !== false, fov)
   drawStones(ctx, s, W, H, horizonY, zbuf, fov, 0, exitZ)
+  drawSpellbook(ctx, s, W, H, horizonY, zbuf, fov)
+  drawSinking(ctx, s, W, H, horizonY, fov)
 
   // ── The ambush ──────────────────────────────────────────────────────────────
   // Something leaping into the corridor, a beat before the pop-up takes over.
@@ -310,7 +313,7 @@ function drawFloor(ctx, W, H, horizonY, s, fov) {
       for (let f = 0; f < 4; f++) {
         const [dr, dc] = FACES[f]
         if (w < 0.2 || (grid[r + dr]?.[c + dc] ?? WALL) !== WALL) continue
-        const piece = pieceAt(wingAt(grid, r, c), r, c, f), col = SPILL[piece]
+        const piece = hangs(s, wingAt(grid, r, c), r, c, f), col = SPILL[piece]
         if (!col) continue
         const lit = piece === 'torch' ? flicker(time, c + dc, r + dr) : 0.8
         // Many thin layers, so that it fades instead of having a shape.
@@ -341,6 +344,13 @@ function drawFloor(ctx, W, H, horizonY, s, fov) {
 
 const flicker = (time, a, b) => 0.8 + 0.2 * Math.sin(time / 110 + a * 7) * Math.sin(time / 47 + b * 3)
 
+/** What is on this face: the secret bookcase if it is here, or the usual thing. */
+function hangs(s, wing, row, col, face) {
+  const [dr, dc] = FACES[face]
+  if (s.secret && !s.secret.open && s.secret.shelf === cellKey(row + dr, col + dc)) return 'secret'
+  return pieceAt(wing, row, col, face)
+}
+
 // ─── One wall column ──────────────────────────────────────────────────────────
 /** What is true of a whole wall face, worked out once a frame, not per column. */
 function lookAtFace(s, hit, id, budget) {
@@ -351,7 +361,7 @@ function lookAtFace(s, hit, id, budget) {
   const row = hit.mapY - (hit.side ? fwd : 0), col = hit.mapX - (hit.side ? 0 : fwd)
   const which = hit.side ? (fwd > 0 ? 1 : 0) : (fwd > 0 ? 3 : 2)
   const wing = wingAt(grid, clamp(row, 0, grid.length - 1), clamp(col, 0, grid[0].length - 1))
-  const piece = hit.hitCell === DOOR ? 'plain' : pieceAt(wing, row, col, which)
+  const piece = hit.hitCell === DOOR ? 'plain' : hangs(s, wing, row, col, which)
   const own = wallTexture(wing, piece, s.nest, budget, s.aspect)
   const tex = own || wallTexture(wing, 'plain', s.nest, { left: 1 }, s.aspect)
   // wallX runs with the axis, so on two of the four faces it runs right to left.
@@ -436,6 +446,123 @@ function drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces) {
       ctx.restore()
     })
   }
+}
+
+/** The live part of the secret bookcase: light breathing round it, and motes. */
+function drawShelfLight(ctx, s, W, H, horizonY, zbuf, fov, faces) {
+  for (const f of faces.values()) {
+    if (f.piece !== 'secret' || f.near > 7) continue
+    const p = project(s, W, H, horizonY, f.x, f.y, fov)
+    if (!p) continue
+    const R = p.size * 0.5, y = horizonY - p.size * EYE + p.size * 0.5, cols = []
+    for (let x = Math.max(0, Math.floor(p.x - R)); x <= Math.min(W - 1, Math.ceil(p.x + R)); x += RAY_STEP) {
+      if (p.perp < zbuf[x] + 0.45) cols.push(x)
+    }
+    if (!cols.length) continue
+    const dim = clamp(1.25 - p.perp / 7, 0.1, 1)
+    ctx.save()
+    clipColumns(ctx, cols, y - R, y + R)
+    ctx.globalCompositeOperation = 'lighter'
+    const g = ctx.createRadialGradient(p.x, y, 0, p.x, y, R)
+    g.addColorStop(0, `rgba(255,205,110,${(0.2 + 0.1 * Math.sin(s.time / 480)) * dim})`)
+    g.addColorStop(1, 'rgba(255,190,90,0)')
+    ctx.fillStyle = g
+    ctx.fillRect(p.x - R, y - R, R * 2, R * 2)
+    ctx.fillStyle = '#ffe9a8'
+    for (let i = 0; i < 7; i++) {
+      const up = (s.time / 2600 + i * 0.37) % 1
+      ctx.globalAlpha = Math.sin(up * Math.PI) * 0.9 * dim
+      const x = p.x + Math.sin(i * 2.4 + s.time / 900) * p.size * 0.24
+      ctx.beginPath(); ctx.arc(x, y + p.size * (0.36 - up * 0.74), Math.max(0.7, p.size * 0.007), 0, Math.PI * 2); ctx.fill()
+    }
+    ctx.restore()
+  }
+}
+
+/**
+ * The bookcase going down into the floor.
+ *
+ * The square is already open behind it, so this is only the front, laid back
+ * over the gap and let down past the floor line. She is standing square in front
+ * of it, because pushing it is what started this.
+ */
+function drawSinking(ctx, s, W, H, horizonY, fov) {
+  const e = s.effects?.find(x => x.kind === 'sink')
+  if (!e) return
+  const f = e.facing, east = f === 0, south = f === 1, west = f === 2
+  const x = e.mapX + (east ? 0 : west ? 1 : 0.5), y = e.mapY + (south ? 0 : f === 3 ? 1 : 0.5)
+  const p = project(s, W, H, horizonY, x, y, fov)
+  if (!p) return
+  const t = clamp((s.time - e.start) / e.dur, 0, 1), down = t * t * (3 - 2 * t)
+  const row = e.mapY - (south ? 1 : f === 3 ? -1 : 0), col = e.mapX - (east ? 1 : west ? -1 : 0)
+  const sizes = wallTexture(wingAt(s.grid, row, col), 'secret', s.nest, { left: 1 }, s.aspect)
+  const cv = sizes.canvas || (sizes.canvas = sectionCanvas(sizes))
+  const h = p.size, w = p.size * s.aspect, top = horizonY - h * EYE
+  const shake = t > 0 && t < 1 ? Math.sin(s.time / 23) * p.size * 0.004 : 0
+  ctx.save()
+  ctx.beginPath(); ctx.rect(p.x - w / 2, top, w, h); ctx.clip()
+  ctx.drawImage(cv, p.x - w / 2 + shake, top + h * down, w, h)
+  ctx.fillStyle = `rgba(${PAL.fog},${clamp(1 - lightAt(p.perp, { dim: 0 }), 0, 1)})`
+  ctx.fillRect(p.x - w / 2, top + h * down, w, h)
+  // Dust along the floor where it goes in.
+  for (let i = 0; i < 12; i++) {
+    const k = (i * 0.618) % 1, puff = (s.time / 500 + k) % 1
+    ctx.fillStyle = `rgba(255,232,190,${0.3 * (1 - puff) * (1 - t)})`
+    ctx.beginPath(); ctx.arc(p.x + (k - 0.5) * w, top + h - puff * h * 0.08, h * (0.012 + puff * 0.03), 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** The spellbook: open, hanging in the air in the middle of its room. */
+function drawSpellbook(ctx, s, W, H, horizonY, zbuf, fov) {
+  if (!s.secret?.open || !s.dq?.[s.secret.room]) return
+  const [r, c] = s.secret.room.split(',').map(Number)
+  const p = project(s, W, H, horizonY, c + 0.5, r + 0.5, fov)
+  if (!p) return
+  const gone = s.effects?.find(e => e.kind === 'dissolve' && e.mapX === c && e.mapY === r)
+  const k = gone ? clamp((s.time - gone.start) / gone.dur, 0, 1) : 0
+  const sz = p.size * 0.2 * (1 + k * 0.6), R = sz * 2.6
+  const y = horizonY + p.size * (0.1 - k * 0.2) + Math.sin(s.time / 620) * p.size * 0.018
+  const cols = []
+  for (let x = Math.max(0, Math.floor(p.x - R)); x <= Math.min(W - 1, Math.ceil(p.x + R)); x += RAY_STEP) if (p.perp < zbuf[x]) cols.push(x)
+  if (!cols.length) return
+  ctx.save()
+  clipColumns(ctx, cols, y - R * 1.4, y + R * 1.4)
+  ctx.globalAlpha = 1 - k
+  const g = ctx.createRadialGradient(p.x, y, 0, p.x, y, R)
+  g.addColorStop(0, `rgba(255,236,170,${0.75 + 0.15 * Math.sin(s.time / 400)})`)
+  g.addColorStop(0.4, 'rgba(255,196,90,0.28)'); g.addColorStop(1, 'rgba(255,180,70,0)')
+  ctx.fillStyle = g; ctx.fillRect(p.x - R, y - R, R * 2, R * 2)
+  ctx.translate(p.x, y)
+  for (const side of [-1, 1]) {
+    // Cover, then the block of pages curving up from the spine.
+    const page = (out, lift) => {
+      ctx.beginPath()
+      ctx.moveTo(0, -sz * 0.42 + lift)
+      ctx.quadraticCurveTo(side * sz * 0.5, -sz * 0.78 + lift, side * out, -sz * 0.5 + lift)
+      ctx.lineTo(side * out, sz * 0.36 + lift)
+      ctx.quadraticCurveTo(side * sz * 0.5, sz * 0.1 + lift, 0, sz * 0.46 + lift)
+      ctx.closePath()
+    }
+    page(sz * 1.08, sz * 0.07); ctx.fillStyle = '#7a2f4c'; ctx.fill()
+    page(sz, 0)
+    const pg = ctx.createLinearGradient(0, 0, side * sz, 0)
+    pg.addColorStop(0, '#c9ae78'); pg.addColorStop(0.18, '#fff3cf'); pg.addColorStop(1, '#f1dcab')
+    ctx.fillStyle = pg; ctx.fill()
+    ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = Math.max(0.7, sz * 0.03); ctx.stroke()
+    ctx.strokeStyle = 'rgba(120,80,40,0.55)'; ctx.lineWidth = Math.max(0.5, sz * 0.03)
+    for (let i = 0; i < 4; i++) {
+      const ly = -sz * 0.36 + i * sz * 0.17
+      ctx.beginPath(); ctx.moveTo(side * sz * 0.2, ly - sz * 0.06); ctx.quadraticCurveTo(side * sz * 0.5, ly - sz * 0.2, side * sz * 0.84, ly - sz * 0.07); ctx.stroke()
+    }
+  }
+  ctx.fillStyle = '#fff4c4'
+  for (let i = 0; i < 6; i++) {
+    const up = (s.time / 1900 + i / 6) % 1
+    ctx.globalAlpha = (1 - k) * (1 - up)
+    ctx.beginPath(); ctx.arc(Math.sin(i * 2.1 + s.time / 700) * sz * 0.8, -sz * 0.4 - up * sz * 1.3, Math.max(0.7, sz * 0.045), 0, Math.PI * 2); ctx.fill()
+  }
+  ctx.restore()
 }
 
 /** The live part of a torch: its flame, and the light round it. */
@@ -775,7 +902,7 @@ function drawStones(ctx, s, W, H, horizonY, zbuf, fov, minZ = 0, maxZ = Infinity
   const items = Object.keys(s.stones).map(k => {
     const [r, c] = k.split(',').map(Number)
     const v = s.stones[k]
-    return { r, c, k, great: v !== true && v > 1 }
+    return { r, c, k, great: v !== true && v >= GREAT_RUNE }
   })
   for (const it of items) {
     const p = project(s, W, H, horizonY, it.c + 0.5, it.r + 0.5, fov)

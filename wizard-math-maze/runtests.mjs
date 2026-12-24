@@ -39,6 +39,8 @@ const TESTS = [
   { name: 'coachtest', needs: 'served' },
   { name: 'keytest', needs: 'served' },
   { name: 'stucktest', needs: 'served' },
+  { name: 'ghosttest', needs: 'served' },
+  { name: 'secrettest', needs: 'served' },
   { name: 'clocktest', needs: 'served' },
   { name: 'shoptest', needs: 'served' },
   { name: 'buytest', needs: 'served' },

@@ -141,6 +141,11 @@ console.log('backing away is free, and is not a way through')
   check('and it wanders off after a few', encounterAt(st, 10 + HOLD_STEPS, '4,5') === null)
   holdEncounter(st, 20, '4,5', enc)
   releaseEncounter(st)
+  let times = 0
+  const pen = { count: 99, lastAt: 0 }
+  holdEncounter(pen, 30, '1,2', enc)
+  for (let s = 31; s < 60; s++) { const e = encounterAt(pen, s, '1,2'); if (e) { times++; holdEncounter(pen, s, '1,2', e) } }
+  check('boxed in by it, saying no is always enough in the end', times < HOLD_STEPS, `asked ${times} more times`)
   check('dealing with it clears the way', encounterAt(st, 21, '4,5') === null)
   check('a hold can never outlast the maze', HOLD_STEPS > 0 && HOLD_STEPS <= 6)
 }

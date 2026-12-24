@@ -59,6 +59,61 @@ export function findMinDoorPath(grid) {
  * Door questions come from the curriculum engine, so a maze quietly weights
  * itself toward the facts this player keeps missing.
  */
+// ─── The room behind the bookcase ─────────────────────────────────────────────
+//
+// Camille's: "it would be cool if some of the magic bookshelves opened into
+// something special." So one of the maze's own dead ends is walled up, and what
+// closes it is a bookcase with light coming through it. Push it and it sinks
+// into the floor. There are rune stones in the doorway for finding it, and in
+// the room a spellbook with one sum in it that pays double.
+//
+// It is still WALL on the grid until it opens, so nothing else in the game has
+// to know: not the map, not the compass, not the count of doors. A dead end is
+// by definition on the way to nowhere, so closing one cannot cut anything off.
+
+/** How many times over the spellbook's sum pays. */
+export const SECRET_PAYS = 2
+/** Rune stones in the doorway. */
+export const SECRET_RUNES = 3
+/** How often there is one, once she has found her first. Until then, always. */
+const SECRET_CHANCE = 0.55
+
+function hideRoom(g, R, C, profile) {
+  if (profile?.seen?.secret && Math.random() > SECRET_CHANCE) return null
+  const found = []
+  for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+    if (r + c < 2 || r + c > R + C - 4) continue            // not on the doorstep, either end
+    const y = r * 2 + 1, x = c * 2 + 1
+    const ways = DIRS4.filter(([dr, dc]) => g[y + dr][x + dc] !== WALL)
+    if (ways.length !== 1) continue
+    const [dr, dc] = ways[0]
+    // Best at the end of a corridor, where she walks towards it.
+    const ahead = g[y + dr * 3]?.[x + dc * 3]
+    found.push({ at: [y, x], room: key(y, x), shelf: key(y + dr, x + dc), way: [y + dr, x + dc], ahead: ahead !== undefined && ahead !== WALL })
+  }
+  const best = found.filter(f => f.ahead)
+  const from = best.length ? best : found
+  if (!from.length) return null
+  const it = from[Math.floor(Math.random() * from.length)]
+  g[it.way[0]][it.way[1]] = WALL
+  return it
+}
+
+/** Is this the bookcase, still shut? */
+export const isShelf = (maze, r, c) => !!maze?.secret && !maze.secret.open && maze.secret.shelf === key(r, c)
+
+/** Open it. Returns a new maze; the stones are waiting in the doorway. */
+export function openSecret(maze) {
+  const [r, c] = maze.secret.shelf.split(',').map(Number)
+  const grid = maze.grid.map(row => [...row])
+  grid[r][c] = PATH
+  return {
+    ...maze, grid,
+    stones: { ...maze.stones, [maze.secret.shelf]: SECRET_RUNES },
+    secret: { ...maze.secret, open: true },
+  }
+}
+
 /** What the one special rune in each maze is worth. */
 export const GREAT_RUNE = 5
 
@@ -160,6 +215,8 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
     }
   })(0, 0)
 
+  const secret = hideRoom(g, R, C, profile)
+
   // Punch extra openings so there are alternate routes (and dead ends are rarer).
   //
   // A FIXED number of them, not a fixed density. Scaling this with the grid
@@ -173,7 +230,7 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
   while (extra > 0 && attempt < 600) {
     const r = 1 + Math.floor(Math.random() * (H - 2))
     const c = 1 + Math.floor(Math.random() * (W - 2))
-    if (g[r][c] === WALL) {
+    if (g[r][c] === WALL && !(secret && Math.abs(r - secret.at[0]) + Math.abs(c - secret.at[1]) === 1)) {
       const horiz = r % 2 === 1 && c % 2 === 0 && g[r][c - 1] === PATH && g[r][c + 1] === PATH
       const vert  = r % 2 === 0 && c % 2 === 1 && g[r - 1][c] === PATH && g[r + 1][c] === PATH
       if (horiz || vert) { g[r][c] = PATH; extra-- }
@@ -188,7 +245,7 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
   const nearEnd   = (r, c) => r >= H - 3 && c >= W - 3
   const open = []
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++)
-    if (g[r][c] === PATH && !nearStart(r, c) && !nearEnd(r, c)) open.push([r, c])
+    if (g[r][c] === PATH && !nearStart(r, c) && !nearEnd(r, c) && key(r, c) !== secret?.room) open.push([r, c])
   open.sort(() => Math.random() - 0.5)
 
   const dq = {}
@@ -278,11 +335,21 @@ export function genMaze(ops, dk, profile, perks = {}, rooms = mazeRooms(profile)
   const frac = Math.max(0.2, share - (perks.gate || 0))
   const pointsRequired = Math.min(pointsAvailable, roundPts(pointsAvailable * frac))
 
+  // The spellbook in the hidden room. After the gate has been worked out, so
+  // that finding it can only ever help and missing it costs nothing.
+  if (secret) {
+    const e = warm > 0 ? gentler(dk, profile, warmth(warm, 0.5)) : { diff: dk, profile }
+    const q = nextQuestion(e.profile, ops, e.diff, recent, !(warm > 0))
+    const pts = roundPts(q.basePts * SECRET_PAYS)
+    dq[secret.room] = { ...q, secret: true, basePts: pts, curPts: pts }
+  }
+
   const seen = Array.from({ length: H }, () => Array(W).fill(false))
   revealFrom(seen, g, 1, 1, fogDepth(profile))
 
   return {
     grid: g, dq, stones, seen,
+    secret: secret && { shelf: secret.shelf, room: secret.room, open: false },
     doorTotal: doorKeys.length,
     pointsAvailable, pointsRequired,
   }
@@ -338,7 +405,7 @@ export function easeMaze(maze, profile, doorKey) {
   const dq = { ...maze.dq }
   let lost = 0
   for (const [k, q] of Object.entries(dq)) {
-    if (k === doorKey || maze.openedAt?.[k] || q.clear || !(q.level > 0.02)) continue
+    if (k === doorKey || q.secret || maze.openedAt?.[k] || q.clear || !(q.level > 0.02)) continue
     const e = atLevel(profile, q.op, Math.max(0, q.level - EASE_STEP))
     // Level is a range, not a promise: one step down from 2 x 1 can still draw
     // 3 x 4. A door that would come out bigger is left exactly as it was.

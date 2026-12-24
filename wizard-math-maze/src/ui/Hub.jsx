@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { OPS, DIFFS, SENSE, senseTier, skillOf } from '../game/math.js'
 import { formById, rankFor, nextRank, rankProgress, activePerks } from '../game/skins.js'
 import { nestById } from '../game/nests.js'
+import { creaturesOn } from '../game/encounters.js'
 import { C, sans, serif, btn, panel, label } from './theme.js'
 import WizardPreview from './WizardPreview.jsx'
 import Portrait from './Portrait.jsx'
 import NestCrest from './NestCrest.jsx'
 
 /** The castle: choose what to practice, see your rank, head into a maze. */
-export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart, onWardrobe, onShop, onReport, onLook, onNest, onAttune, onLogout, onToggleSound, onWords, onDaily, audioReady, pendingPicks }) {
+export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart, onWardrobe, onShop, onReport, onLook, onNest, onAttune, onLogout, onToggleSound, onToggleCreatures, onWords, onDaily, audioReady, pendingPicks }) {
   const form = formById(profile.equippedSkin)
   const rank = rankFor(profile.totalPoints)
   const next = nextRank(profile.totalPoints)
@@ -281,6 +282,17 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
           {profile.recoveryAt ? '🗝️ Recovery words' : '🗝️ Set up recovery words'}
         </button>
       )}
+
+      {/* Creatures. Both states are worded as a kind of maze and neither as a
+          kind of child: there is no "easy mode" here and nothing about being
+          scared. What they carry is said where the choice is made. */}
+      <button
+        className="bh" onClick={onToggleCreatures} aria-pressed={creaturesOn(profile)}
+        style={btn('ghost', { fontSize: 13, width: '100%', marginTop: 8 })}>
+        {creaturesOn(profile)
+          ? '🐉 Creatures on — beat one, win a rune and bonus points'
+          : '🌙 Quiet maze — no creatures'}
+      </button>
 
       {/* Sound is ON out of the box, which is a deliberate reversal of what the
           roadmap said. A setting that starts off is a setting most children

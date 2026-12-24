@@ -166,11 +166,10 @@ export function drawTrinkets(ctx, o) {
  * look at the camera: a cat that has turned round to see who is following is a
  * cat, and three furry backs would be three lumps.
  *
- * In three parts, because what moves all the time cannot be kept and reused with
- * what does not (see the head cache in wizardSprite.js), and the wand has to go
- * on before the cat it is behind:
+ * In two parts, because what moves all the time cannot be kept and reused with
+ * what does not (see the head cache in wizardSprite.js). The wand is in neither:
+ * it is in her hand, so the body draws it (drawHeldWand).
  *
- *   'under'  the wand, whose tip is alight
  *   'still'  whatever can be drawn once and stamped
  *   'over'   the crystal and the moth, in the air on this side of her
  */
@@ -179,9 +178,7 @@ export function drawTrinketsBehind(ctx, { R, ids, form, t = 0, part }) {
   const has = id => ids.includes(id)
   ctx.save()
   ctx.scale(-1, 1)
-  if (part === 'under') {
-    if (has('wand')) drawWand(ctx, R, form?.trim || '#cfcff0', t)
-  } else if (part === 'over') {
+  if (part === 'over') {
     if (has('crystal')) drawCrystal(ctx, R, t)
     if (has('moth')) drawMoth(ctx, R, t)
   } else {

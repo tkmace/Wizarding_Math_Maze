@@ -95,7 +95,7 @@ export function pieceAt(wing, row, col, face) {
 export const FACES = [[-1, 0], [1, 0], [0, -1], [0, 1]]
 
 /** Light a piece throws on the floor in front of it. */
-export const SPILL = { torch: '255,150,60', window: '150,190,255', mushrooms: '110,240,190', niche: '255,190,110' }
+export const SPILL = { torch: '255,150,60', window: '150,190,255', mushrooms: '110,240,190', niche: '255,190,110', secret: '255,214,120' }
 
 const textures = new Map()
 
@@ -285,7 +285,9 @@ export function drawEye(ctx, x, y, rx, ry, gx, gy, shut, body, ink) {
 
 // --- Painting a section -------------------------------------------------------------
 const MIDDLE = 0.47
-const FIXED = { shelf: 0.905, ivy: 0.05, mushrooms: 0.905, torch: 0.385 }
+/** Where the glowing book stands in the secret bookcase. Second shelf down. */
+export const SECRET_BOOK = { x: 0.6, y: 0.44 }
+const FIXED = { shelf: 0.905, secret: 0.905, ivy: 0.05, mushrooms: 0.905, torch: 0.385 }
 const squeeze = shape => ({ sx: Math.min(1, 1 / shape), sy: Math.min(1, shape) })
 
 function paint(ctx, w, wing, piece, nest, shape) {
@@ -547,6 +549,27 @@ const PIECES = {
       ctx.fillStyle = 'rgba(8,3,10,0.45)'; ctx.fillRect(x + f, top, W - f * 2, S * 0.016)
       ctx.fillStyle = '#a87446'; ctx.fillRect(x + f * 0.5, base, W - f, S * 0.008)
     }
+  },
+
+  /**
+   * The bookcase that is a door. The same shelves with light behind them: it
+   * gets out all round the frame, and one of the books is glowing.
+   */
+  secret(ctx, S, w, rnd, more) {
+    const x = S * 0.17, y = S * 0.15, W = S * 0.66, H = S * 0.755
+    glow(ctx, S / 2, S * 0.5, S * 0.52, '255,206,110', 0.55)
+    PIECES.shelf(ctx, S, w, rnd, more)
+    ctx.save()
+    ctx.strokeStyle = 'rgba(255,226,150,0.95)'; ctx.lineWidth = S * 0.011
+    ctx.shadowColor = '#ffd070'; ctx.shadowBlur = S * 0.05
+    for (let i = 0; i < 2; i++) ctx.strokeRect(x - S * 0.004, y - S * 0.004, W + S * 0.008, H + S * 0.004)
+    ctx.restore()
+    const { x: bx, y: by } = SECRET_BOOK
+    glow(ctx, S * bx, S * by, S * 0.13, '255,226,150', 0.85)
+    ctx.fillStyle = ramp(ctx, S * (bx - 0.024), 0, S * (bx + 0.024), 0, '#fff6d0', '#ffd668', '#d18f24')
+    ctx.fillRect(S * (bx - 0.024), S * (by - 0.07), S * 0.048, S * 0.14)
+    ctx.fillStyle = '#8a4f10'
+    ctx.fillRect(S * (bx - 0.024), S * (by - 0.045), S * 0.048, S * 0.008); ctx.fillRect(S * (bx - 0.024), S * (by + 0.036), S * 0.048, S * 0.008)
   },
 
   /** An alcove. Candles in the library, a crystal under the stars. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { renderFrame } from '../engine/renderer.js'
 import { renderMinimap, compassRotation } from '../engine/minimap.js'
-import { FACING_ANGLES, guideBearing, openings, isOpen, DOOR, END, WALL, cellKey } from '../game/maze.js'
+import { FACING_ANGLES, guideBearing, openings, isOpen, isShelf, DOOR, END, WALL, cellKey } from '../game/maze.js'
 import { lookFor } from '../game/wizards.js'
 import { wornTrinkets } from '../game/trinkets.js'
 import { C, sans, serif } from './theme.js'
@@ -89,7 +89,7 @@ export default function GameView({
       if (s.maze) {
         const ctx = canvasRef.current?.getContext('2d')
         if (ctx) renderFrame(ctx, {
-          grid: s.maze.grid, dq: s.maze.dq, stones: s.maze.stones,
+          grid: s.maze.grid, dq: s.maze.dq, stones: s.maze.stones, secret: s.maze.secret,
           px: a.px, py: a.py, angle: a.angle,
           playerRow: s.pos.row, playerCol: s.pos.col, facing: s.pos.facing,
           doorAhead: aheadDoor(s.maze.grid, s.pos),
@@ -150,7 +150,10 @@ export default function GameView({
     [maze, pos.row, pos.col, pos.facing])
 
   const doorAhead = maze ? aheadDoor(maze.grid, pos) : null
+  const [fr, fc] = stepTo(pos)
   const aheadQ = doorAhead ? maze.dq?.[cellKey(doorAhead.row, doorAhead.col)] : null
+  const bookAhead = maze?.secret?.open && maze.secret.room === cellKey(fr, fc) ? maze.dq?.[maze.secret.room] : null
+  const shelfAhead = isShelf(maze, fr, fc)
 
   const need = maze ? Math.max(0, (maze.pointsRequired || 0) - runPoints) : 0
   const gatePct = maze?.pointsRequired ? Math.min(1, runPoints / maze.pointsRequired) : 1
@@ -236,6 +239,20 @@ export default function GameView({
         {/* Door prompt — operation and reward only. The numbers stay hidden
             until the puzzle opens, so there's nothing to pre-solve. Beside her
             rather than on top of her: she stands in the middle. */}
+        {(shelfAhead || bookAhead) && (
+          <div className="pulseRing" style={{
+            position: 'absolute', bottom: 10, left: 10,
+            background: 'rgba(8,6,28,.9)', border: `2px solid ${C.gold}`,
+            borderRadius: 12, padding: '7px 10px', textAlign: 'center', whiteSpace: 'nowrap',
+          }}>
+            <div style={{ fontFamily: sans, fontWeight: 900, fontSize: 14, color: '#fff' }}>
+              {bookAhead ? '📖  SPELLBOOK' : '📚  THE BOOKS ARE HUMMING'}
+            </div>
+            <div style={{ fontFamily: serif, fontSize: 8.5, letterSpacing: 0.8, color: C.gold, marginTop: 2 }}>
+              {bookAhead ? `PRESS ▲ TO READ IT · DOUBLE POINTS +${bookAhead.curPts}` : 'PRESS ▲'}
+            </div>
+          </div>
+        )}
         {aheadQ && (
           <div className="pulseRing" style={{
             position: 'absolute', bottom: 10, left: 10,
@@ -299,9 +316,14 @@ function Chip({ label, value, color }) {
   )
 }
 
+/** The square one step ahead of her. */
+const stepTo = pos => {
+  const d = [[0, 1], [1, 0], [0, -1], [-1, 0]][pos.facing]
+  return [pos.row + d[0], pos.col + d[1]]
+}
+
 /** The door cell directly in front of the player, if any. */
 function aheadDoor(grid, pos) {
-  const d = [[0, 1], [1, 0], [0, -1], [-1, 0]][pos.facing]
-  const r = pos.row + d[0], c = pos.col + d[1]
+  const [r, c] = stepTo(pos)
   return grid[r]?.[c] === DOOR ? { row: r, col: c } : null
 }

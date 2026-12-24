@@ -373,6 +373,17 @@ export function shimmer() {
   tone({ freq: 1568, dur: 0.22, type: 'sine', gain: 0.08, delay: 0.12 })
 }
 
+/**
+ * A bookcase going down into the floor: a long low grind with something bright
+ * getting out over the top of it as the gap opens.
+ */
+export function bookcase() {
+  thud({ dur: 0.9, cut: 240, gain: 0.42 })
+  thud({ dur: 0.7, cut: 900, gain: 0.08, delay: 0.1 })
+  const notes = [523.25, 659.25, 783.99, 1046.5]
+  notes.forEach((f, i) => tone({ freq: f, dur: 0.4, type: 'sine', gain: 0.1, delay: 0.3 + i * 0.12 }))
+}
+
 /** Rune stones spent on something she gets to keep. */
 export function buy() {
   thud({ dur: 0.08, cut: 5200, hp: 2600, gain: 0.07 })

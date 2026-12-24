@@ -1,11 +1,11 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { genMaze, easeMaze, revealFrom, fogDepth, ROOMS_MIN, WALL, PATH, DOOR, END, FACING_DELTA, cellKey } from './game/maze.js'
+import { genMaze, easeMaze, isShelf, openSecret, GREAT_RUNE, revealFrom, fogDepth, ROOMS_MIN, WALL, PATH, DOOR, END, FACING_DELTA, cellKey } from './game/maze.js'
 import { recordAnswer } from './game/curriculum.js'
 import { roundPts, SENSE } from './game/math.js'
 import { warmUp, gentler, warmth, STUCK_MS } from './game/warmup.js'
 import { trinketById, buyTrinketState, ownsTrinket, wearList, variantKey, worn } from './game/trinkets.js'
 import { formById, rankFor, pendingRanks, activePerks, buyState, STARTER } from './game/skins.js'
-import { encounterAt, holdEncounter, releaseEncounter, encounterReward, duelIsTimed } from './game/encounters.js'
+import { creaturesOn, encounterAt, holdEncounter, releaseEncounter, encounterReward, duelIsTimed } from './game/encounters.js'
 import { hasNest } from './game/nests.js'
 import { seenTip } from './game/tips.js'
 import * as sfx from './engine/sound.js'
@@ -37,6 +37,7 @@ import { wizardById } from './game/wizards.js'
 import Coach from './ui/Coach.jsx'
 
 const DISSOLVE_MS = 620
+const SINK_MS = 1300         // a bookcase going down into the floor
 const AMBUSH_MS = 760       // the creature lands in the corridor before the pop-up
 const blankRun = () => ({ points: 0, doors: 0, answered: 0, correct: 0, fast: 0, startedAt: Date.now() })
 
@@ -300,9 +301,23 @@ export default function App() {
     // Walking into a wall is silent. A child holding the forward key against
     // stone would otherwise get the one sound in the game that repeats twenty
     // times a second, and it would be a dull knock telling her she is stuck.
+    if (action === 'forward' && isShelf(maze, nr, nc)) {
+      const start = performance.now()
+      sfx.bookcase()
+      setEffects(e => [...e, { kind: 'sink', mapX: nc, mapY: nr, facing, start, dur: SINK_MS }])
+      setTimeout(() => setEffects(e => e.filter(x => x.start !== start)), SINK_MS)
+      setMaze(m => openSecret(m))
+      // Not a tip with a card: nobody should have this explained to them. It is
+      // remembered so that the next one can be a surprise again.
+      if (!profile.seen?.secret) commit({ ...profile, seen: { ...(profile.seen || {}), secret: true } })
+      return
+    }
     if (cell === undefined || cell === WALL) return
+    if (effects.some(e => e.kind === 'sink')) return            // it is still going down
 
-    if (cell === DOOR) {
+    // The spellbook fills its little room, so it opens from the doorway, exactly
+    // as a door does.
+    if (cell === DOOR || maze.dq[cellKey(nr, nc)]?.secret) {
       const dk = cellKey(nr, nc)
       const q = maze.dq[dk]
       if (q) {
@@ -357,8 +372,9 @@ export default function App() {
       const worth = maze.stones[k] === true ? 1 : (maze.stones[k] || 1)
       delete maze.stones[k]
       commit({ ...profile, stones: (profile.stones || 0) + worth })
+      const great = worth >= GREAT_RUNE
       if (worth > 1) sfx.greatRune(); else sfx.rune()
-      say(worth > 1 ? `✨ THE GREAT RUNE ✨\n🔮 +${worth} rune stones` : '🔮 +1 Rune Stone', worth > 1 ? 2600 : 1500)
+      say(great ? `✨ THE GREAT RUNE ✨\n🔮 +${worth} rune stones` : `🔮 +${worth} Rune Stone${worth > 1 ? 's' : ''}`, great ? 2600 : 1500)
       teach('rune')
     }
 
@@ -369,7 +385,8 @@ export default function App() {
     // Wandering encounters fire on ordinary corridor squares only — never on the
     // exit, and never stacked on top of a door puzzle.
     steps.current += 1
-    const enc = encounterAt(encState.current, steps.current, cellKey(nr, nc))
+    const enc = creaturesOn(profile) && k !== maze.secret?.shelf && k !== maze.secret?.room
+      ? encounterAt(encState.current, steps.current, k) : null
     if (enc) {
       encHere.current = { cell: cellKey(nr, nc), enc, back: cameFrom.current }
       // Show it arriving before the pop-up covers the maze, so the interruption
@@ -392,7 +409,7 @@ export default function App() {
       }, AMBUSH_MS)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doorQ, encounter, maze, profile, commit, say, teach, meet, ops])
+  }, [doorQ, encounter, maze, profile, commit, say, teach, meet, ops, effects])
 
   // The movement pad repeats on hold, so it must not capture `act` from the
   // render where the hold began — the maze can change underneath it.
@@ -765,7 +782,7 @@ export default function App() {
 
   // --- Shell -----------------------------------------------------------------
   const form = profile ? formById(profile.equippedSkin || STARTER) : null
-  const doorsLeft = maze ? Object.keys(maze.dq).length : 0
+  const doorsLeft = maze ? Object.values(maze.dq).filter(q => !q.secret).length : 0
 
   return (
     <div style={{
@@ -860,6 +877,7 @@ export default function App() {
               setTimeout(() => { setAudioReady(sfx.soundReady()); sfx.rune() }, 80)
             }
           }}
+          onToggleCreatures={() => commit({ ...profile, settings: { ...profile.settings, creatures: !creaturesOn(profile) } })}
           audioReady={audioReady}
           onLook={() => go('look')}
           onNest={() => go('nest')}

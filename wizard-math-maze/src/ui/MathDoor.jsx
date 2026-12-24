@@ -181,9 +181,9 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <span style={{ fontFamily: serif, fontSize: 14, letterSpacing: 2.5, color: q.color, fontWeight: 900 }}>
-            {q.review ? '◆ RUNE OF RETURN' : '◆ SEALED DOOR'}
+            {q.secret ? '📖 THE SPELLBOOK' : q.review ? '◆ RUNE OF RETURN' : '◆ SEALED DOOR'}
           </span>
-          <span style={{ fontSize: 13, fontWeight: 900, color: C.gold }}>+{q.curPts} pts</span>
+          <span style={{ fontSize: 13, fontWeight: 900, color: C.gold }}>{q.secret ? '✨ double  ' : ''}+{q.curPts} pts</span>
         </div>
 
         {/* Quick-recall bar — a bonus that drains away, never a penalty */}

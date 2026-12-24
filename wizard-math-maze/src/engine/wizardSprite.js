@@ -627,6 +627,7 @@ export function drawWizard(ctx, o) {
     drawStaff(ctx, h, form.staff, trim, t, stride)
     ctx.restore()
   }
+  if (behind && trinkets?.includes('wand')) drawHeldWand(ctx, h, trim, t, stride)
 
   if (painted) {
     // The painted head brings its own hair, ears, brows and hat, and sits in
@@ -778,7 +779,6 @@ function drawHeadBehind(ctx, o) {
     drawTrinketsBehind(ctx, { R, ids: trinkets, form, t, part })
     ctx.restore()
   }
-  moving('under')
   ctx.drawImage(kept.cv, -side, cy - up)
   moving('over')
 }
@@ -1876,6 +1876,55 @@ function drawStaff(ctx, h, kind, trim, t, stride) {
     gem(sx - bend * 0.4, top - h * 0.012, h * 0.026)
   }
   ctx.restore()
+}
+
+/**
+ * The Starwood Wand, in her other hand, from behind.
+ *
+ * It used to be the portrait's wand turned round: measured in heads, starting
+ * somewhere below the picture, and hidden behind her hair and her sleeve all the
+ * way up to the spark. So the one stick anybody could SEE was the staff that
+ * came with her robe, and the girl who had saved sixty runes for a wand looked
+ * at that and said the wand was as tall as she was. This one is held, it is the
+ * length of her arm, and it leans out where nothing covers it.
+ */
+function drawHeldWand(ctx, h, trim, t, stride) {
+  ctx.save()
+  ctx.translate(h * 0.243 - stride * h * 0.01, -h * 0.19)
+  ctx.rotate(0.42)
+  const len = h * 0.27, w = h * 0.013
+  const g = ctx.createLinearGradient(-w, 0, w, 0)
+  g.addColorStop(0, '#5a3a20'); g.addColorStop(0.55, '#c79a62'); g.addColorStop(1, '#6b4728')
+  ctx.beginPath()
+  ctx.moveTo(-w, h * 0.045); ctx.lineTo(-w * 0.4, -len); ctx.lineTo(w * 0.4, -len); ctx.lineTo(w, h * 0.045)
+  ctx.closePath()
+  ctx.fillStyle = g; ctx.fill()
+  ctx.strokeStyle = '#2e1d0f'; ctx.lineWidth = Math.max(0.7, h * 0.004); ctx.stroke()
+  ctx.fillStyle = trim; ctx.fillRect(-w * 1.15, -h * 0.05, w * 2.3, h * 0.014)
+  // The tip is alight, and sheds a little.
+  const R = h * (0.062 + 0.01 * Math.sin(t / 260))
+  const lit = ctx.createRadialGradient(0, -len, 0, 0, -len, R)
+  lit.addColorStop(0, 'rgba(255,253,235,1)'); lit.addColorStop(0.25, 'rgba(255,236,160,0.75)'); lit.addColorStop(1, 'rgba(255,220,120,0)')
+  ctx.fillStyle = lit
+  ctx.beginPath(); ctx.arc(0, -len, R, 0, TAU); ctx.fill()
+  ctx.fillStyle = '#fffdf2'
+  star(ctx, 0, -len, h * 0.026, t / 1500)
+  for (let i = 0; i < 3; i++) {
+    const p = (t / 1300 + i / 3) % 1, a = -2 + i * 0.9
+    ctx.globalAlpha = 1 - p
+    ctx.beginPath(); ctx.arc(Math.cos(a) * h * 0.08 * p, -len + Math.sin(a) * h * 0.08 * p, h * 0.006, 0, TAU); ctx.fill()
+  }
+  ctx.restore()
+}
+
+/** A four-pointed star. */
+function star(ctx, x, y, r, turn) {
+  ctx.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const a = turn + (i * TAU) / 8, d = i % 2 ? r * 0.36 : r
+    ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d)
+  }
+  ctx.closePath(); ctx.fill()
 }
 
 // --- Auras --------------------------------------------------------------------
