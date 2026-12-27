@@ -95,4 +95,4 @@ for (const f of fs.readdirSync(SHOTS).filter(f => f.startsWith('signin-') && f.e
   for (let i = 0; i * 8000 < t.length; i++) console.log(`PIC ${f} ${i} ${t.slice(i * 8000, (i + 1) * 8000)}`)
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall good')
-process.exit(fails ? 1 : 0)
+process.exitCode = fails ? 1 : 0
