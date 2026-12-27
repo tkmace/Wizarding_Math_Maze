@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "test": "node runtests.mjs",
-    "test:fast": "node runtests.mjs --fast",
+    "test:fast": "npx vite build && node signintest.mjs",
     "sheets": "vite --port 4241"
   },
   "dependencies": {
