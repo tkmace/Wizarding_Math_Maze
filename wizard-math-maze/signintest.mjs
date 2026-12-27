@@ -69,7 +69,7 @@ for (const s of SIZES) {
     r = await seen(page.locator('button', { hasText: /^Begin the Journey/ }))
     check('and the big button is all there too', r.ok, r.at)
   }
-  await page.screenshot({ path: `${SHOTS}/signin-new-${s.name}.png` })
+  await page.screenshot({ path: `${SHOTS}/signin-new-${s.name}.jpg`, type: 'jpeg', quality: 82 })
 
   await page.evaluate(() => {
     const p = (name, totalPoints) => ({ v: 4, name, passcode: '1234', totalPoints, equippedSkin: 'apprentice',
@@ -84,7 +84,7 @@ for (const s of SIZES) {
   check('above her own wizard', r.ok, r.at)
   r = await seen(page.locator('button', { hasText: 'New Wizard' }))
   check('with the button for a new one still on screen', r.ok, r.at)
-  await page.screenshot({ path: `${SHOTS}/signin-pick-${s.name}.png` })
+  await page.screenshot({ path: `${SHOTS}/signin-pick-${s.name}.jpg`, type: 'jpeg', quality: 82 })
 
   // It is said once, on the way in, and is out of the way for the passcode.
   await page.locator('button', { hasText: 'Ada' }).click()
@@ -95,5 +95,9 @@ for (const s of SIZES) {
 
 check('no errors on the page', errs.length === 0, errs.join(' | '))
 await b.close(); srv.close()
+for (const f of fs.readdirSync(SHOTS).filter(f => f.startsWith('signin-') && f.endsWith('.jpg'))) {
+  const t = fs.readFileSync(path.join(SHOTS, f)).toString('base64')
+  for (let i = 0; i * 8000 < t.length; i++) console.log(`PIC ${f} ${i} ${t.slice(i * 8000, (i + 1) * 8000)}`)
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall good')
-process.exit(fails ? 1 : 0)
+process.exitCode = fails ? 1 : 0
