@@ -353,14 +353,14 @@ const inputStyle = (extra = {}) => ({
  * quiet (docs/recovery.md), and this does not mention them.
  */
 const WriteItDown = () => (
-  <div data-note="write-it-down" style={{
+  <div data-note="write-it-down" className="loginNote" style={{
     display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left',
     background: `${C.gold}1c`, border: `2px solid ${C.gold}`, borderRadius: 14,
-    padding: '10px 13px', marginBottom: 14, fontFamily: sans,
+    fontFamily: sans,
   }}>
-    <span aria-hidden="true" style={{ fontSize: 27, lineHeight: 1 }}>📝</span>
+    <span aria-hidden="true" className="loginNoteIcon">📝</span>
     <span style={{ minWidth: 0 }}>
-      <span style={{ display: 'block', color: C.ink, fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
+      <span className="loginNoteAsk" style={{ display: 'block', color: C.ink, fontWeight: 900, lineHeight: 1.3 }}>
         Have your parent help you write down your wizard name and passcode.
       </span>
       <span style={{ display: 'block', color: C.gold, fontSize: 13, fontWeight: 800, lineHeight: 1.3, marginTop: 3 }}>

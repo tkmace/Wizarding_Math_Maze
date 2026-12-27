@@ -137,10 +137,17 @@ input,button{font-size:16px}                /* stops iOS zooming on focus */
 }
 /* The sign-in screen on a short touch screen. The app draws its own keypad
    there, so the reminder to write the passcode down has to be paid for in
-   height or it pushes the BEGIN key off the bottom. The hat and the tagline pay. */
+   height or it pushes the BEGIN key off the bottom. The hat, the tagline and the
+   reminder's own picture pay; its words stay. signintest measures it. */
 .loginHat{font-size:66px;margin-bottom:4px}
+.loginNote{padding:10px 13px;margin-bottom:14px}
+.loginNoteIcon{font-size:27px;line-height:1}
+.loginNoteAsk{font-size:15px}
 @media (max-height:780px) and (pointer:coarse){
-  .loginHat{font-size:30px}
+  .loginHat{font-size:26px;margin-bottom:0}
+  .loginNote{padding:8px 11px;margin-bottom:10px}
+  .loginNoteIcon{display:none}
+  .loginNoteAsk{font-size:14px}
   .loginTag{visibility:hidden;height:8px;margin:0 !important}
 }
 .scroll{overflow-y:auto;-webkit-overflow-scrolling:touch}
