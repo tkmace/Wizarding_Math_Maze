@@ -135,6 +135,14 @@ input,button{font-size:16px}                /* stops iOS zooming on focus */
   .rankIn,.rankGlow,.shine::after,.confetti,.bigStar{animation:none}
   .confetti{display:none}
 }
+/* The sign-in screen on a short touch screen. The app draws its own keypad
+   there, so the reminder to write the passcode down has to be paid for in
+   height or it pushes the BEGIN key off the bottom. The hat and the tagline pay. */
+.loginHat{font-size:66px;margin-bottom:4px}
+@media (max-height:780px) and (pointer:coarse){
+  .loginHat{font-size:30px}
+  .loginTag{visibility:hidden;height:8px;margin:0 !important}
+}
 .scroll{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .scroll::-webkit-scrollbar{width:8px}
 .scroll::-webkit-scrollbar-thumb{background:${C.lineHi};border-radius:8px}

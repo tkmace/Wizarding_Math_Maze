@@ -126,16 +126,18 @@ export default function Login({ onEnter }) {
 
   return (
     <div className="appear" style={{ textAlign: 'center', zIndex: 10, maxWidth: 440, width: '100%', padding: '0 14px' }}>
-      <div style={{ fontSize: 66, marginBottom: 4 }} className="wf">🧙‍♂️</div>
+      <div className="wf loginHat">🧙‍♂️</div>
       <h1 style={{
         fontFamily: serif, fontSize: 'clamp(23px,5.5vw,36px)', fontWeight: 900,
         color: C.gold, letterSpacing: 2, textShadow: `0 0 22px ${C.gold}aa`, margin: '0 0 4px',
       }}>Wizard Math Maze</h1>
-      <p style={{ color: C.dim, fontSize: 13, margin: '0 0 20px', fontFamily: serif, letterSpacing: 1 }}>
+      <p className="loginTag" style={{ color: C.dim, fontSize: 13, margin: '0 0 20px', fontFamily: serif, letterSpacing: 1 }}>
         Who dares enter the realm?
       </p>
 
       <div className={shake ? 'shake' : ''} style={panel({ borderColor: err ? C.bad : C.line, transition: 'border-color .2s' })}>
+
+        {(mode === 'pick' || mode === 'new') && <WriteItDown />}
 
         {/* ── Pick a wizard ── */}
         {mode === 'pick' && (
@@ -341,6 +343,32 @@ const inputStyle = (extra = {}) => ({
   color: '#fff', marginBottom: 14, outline: 'none', fontFamily: sans,
   ...extra,
 })
+
+/**
+ * Tom's ask, December 2026: help stop passcodes being forgotten in the first
+ * place. It sits on the first screen a player sees, whether this device knows
+ * her or not, and it is about the name and the passcode.
+ *
+ * It is NOT the recovery words prompting for attention. Those stay opt-in and
+ * quiet (docs/recovery.md), and this does not mention them.
+ */
+const WriteItDown = () => (
+  <div data-note="write-it-down" style={{
+    display: 'flex', alignItems: 'center', gap: 11, textAlign: 'left',
+    background: `${C.gold}1c`, border: `2px solid ${C.gold}`, borderRadius: 14,
+    padding: '10px 13px', marginBottom: 14, fontFamily: sans,
+  }}>
+    <span aria-hidden="true" style={{ fontSize: 27, lineHeight: 1 }}>📝</span>
+    <span style={{ minWidth: 0 }}>
+      <span style={{ display: 'block', color: C.ink, fontSize: 15, fontWeight: 900, lineHeight: 1.3 }}>
+        Have your parent help you write down your wizard name and passcode.
+      </span>
+      <span style={{ display: 'block', color: C.gold, fontSize: 13, fontWeight: 800, lineHeight: 1.3, marginTop: 3 }}>
+        There is no email password recovery.
+      </span>
+    </span>
+  </div>
+)
 
 const Err = ({ children }) => (
   <div style={{ color: C.bad, fontSize: 12, marginBottom: 12, fontWeight: 800 }}>{children}</div>

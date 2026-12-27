@@ -48,6 +48,7 @@ const TESTS = [
   { name: 'scratchtest', needs: 'served' },
   { name: 'attuneflow', needs: 'served' },
   { name: 'relogin', needs: 'served' },
+  { name: 'signintest', needs: 'served' },
   { name: 'synctest', needs: 'served' },
   { name: 'wiretest', needs: 'served' },
   { name: 'recoverflow', needs: 'served' },
