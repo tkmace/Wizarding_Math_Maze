@@ -143,7 +143,7 @@ input,button{font-size:16px}                /* stops iOS zooming on focus */
 .loginNote{padding:10px 13px;margin-bottom:14px}
 .loginNoteIcon{font-size:27px;line-height:1}
 .loginNoteAsk{font-size:15px}
-@media (max-height:780px) and (pointer:coarse){
+@media (max-height:860px) and (pointer:coarse){
   .loginHat{font-size:26px;margin-bottom:0}
   .loginNote{padding:8px 11px;margin-bottom:10px}
   .loginNoteIcon{display:none}

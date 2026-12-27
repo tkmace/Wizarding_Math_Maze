@@ -64,6 +64,11 @@ for (const s of SIZES) {
   // The keypad's own key on a touch screen, the big button otherwise.
   r = await seen(page.locator('button', { hasText: s.touch ? /^BEGIN ›$/ : /^Begin the Journey/ }))
   check('and can still reach the way in without scrolling', r.ok, r.at)
+  // Where there was room for the big button as well, there still has to be.
+  if (s.touch && s.height > 800) {
+    r = await seen(page.locator('button', { hasText: /^Begin the Journey/ }))
+    check('and the big button is all there too', r.ok, r.at)
+  }
   await page.screenshot({ path: `${SHOTS}/signin-new-${s.name}.png` })
 
   await page.evaluate(() => {
