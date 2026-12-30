@@ -38,7 +38,7 @@ export default function Keypad({ onDigit, onBack, onSubmit, disabled, canSubmit,
   )
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginTop: 14 }}>
+    <div className="keys" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginTop: 14 }}>
       {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => key(n, () => { sfx.key(n); onDigit(String(n)) }, 'plain'))}
       {key('⌫', () => { sfx.erase(); onBack() }, 'back')}
       {key(0, () => { sfx.key(0); onDigit('0') }, 'plain')}

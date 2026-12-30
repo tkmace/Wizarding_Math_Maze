@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef } from 'react'
 import { drawCrest } from '../engine/nestCrest.js'
 import { nestById } from '../game/nests.js'
@@ -16,7 +17,7 @@ export default function NestCrest({ nest, size = 64, animate = false, style }) {
   useEffect(() => {
     const cv = ref.current
     if (!cv || !n) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = sharp()
     const h = Math.round(size * 1.22) + 2
     cv.width = Math.round(size * dpr); cv.height = Math.round(h * dpr)
 

@@ -105,7 +105,9 @@ export default function Controls({ onAction, disabled }) {
         <div />
       </div>
       <div style={{ textAlign: 'center', color: C.faint, fontSize: 10, marginTop: 8, letterSpacing: 1 }}>
-        swipe the view, or use arrow keys
+        {window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
+          ? 'use the arrow keys, or click the view to walk'
+          : 'swipe the view, or use arrow keys'}
       </div>
     </div>
   )

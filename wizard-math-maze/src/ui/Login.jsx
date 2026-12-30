@@ -125,7 +125,7 @@ export default function Login({ onEnter }) {
   )
 
   return (
-    <div className="appear" style={{ textAlign: 'center', zIndex: 10, maxWidth: 440, width: '100%', padding: '0 14px' }}>
+    <div className="appear login" style={{ textAlign: 'center', zIndex: 10, maxWidth: 440, width: '100%', padding: '0 14px' }}>
       <div className="wf loginHat">🧙‍♂️</div>
       <h1 style={{
         fontFamily: serif, fontSize: 'clamp(23px,5.5vw,36px)', fontWeight: 900,

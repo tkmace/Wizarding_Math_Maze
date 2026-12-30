@@ -75,6 +75,43 @@ button{font-family:${sans}}
 button,canvas{-webkit-touch-callout:none;-webkit-user-select:none;
   -moz-user-select:none;-ms-user-select:none;user-select:none}
 input,button{font-size:16px}                /* stops iOS zooming on focus */
+:root{--H:100vh}
+@supports(height:100dvh){:root{--H:100dvh}}
+/* --- Screens ---------------------------------------------------------------
+   --z comes from fit.js and is 1 everywhere except on a big monitor. */
+.appear,.big{zoom:var(--z,1)}
+.card{max-height:calc((var(--H) - 24px)/var(--z,1))}
+.play{width:100%;max-width:900px;z-index:10}
+.play .view{margin:0 auto}
+.play.beside{max-width:none;display:grid;gap:0 14px;justify-content:center;align-content:center;
+  grid-template:auto auto 1fr/auto calc(236px*var(--z,1))}
+.play.beside .view{grid-area:1/1/4/2;margin:0}
+.play.beside>.big{grid-column:2}
+.play.beside .chips{flex-wrap:wrap}
+.play.beside .chips>*{flex:1 0 42% !important}
+.play.beside .pad{align-self:end}
+/* Wider than tall: one long column becomes two, so there is less to scroll. */
+@media (min-width:900px) and (min-aspect-ratio:1/1),(min-width:640px) and (max-height:560px){
+  .hub,.duo{max-width:960px !important;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 22px;align-items:center}
+  .hub,.duo.top{align-items:start}
+  .hub .extras{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}
+  .nests{max-width:860px !important}
+  .nests .four{grid-template-columns:repeat(4,1fr) !important}
+  .shelves{max-width:900px !important}
+  .shelves .pairs{grid-template-columns:repeat(2,minmax(0,1fr)) !important}
+}
+/* A small laptop: the big picture gives way so that the button under it shows. */
+@media (max-height:700px) and (min-width:640px){.hub .wf{zoom:.78}.hub .extras button{min-height:44px !important}}
+@media (max-height:560px) and (min-width:640px){.hub .wf{zoom:.5}.duo canvas{max-width:100%}}
+@media (max-height:600px) and (min-width:640px){.login{zoom:.86}}
+/* Too short for a keypad under the question: it goes beside it. */
+@media (max-height:680px) and (min-width:620px){
+  .door{max-width:640px !important;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 18px;align-content:start}
+  .door>*{grid-column:1}
+  .door>.keys{grid-column:2;grid-row:1/span 9;margin-top:0 !important;align-self:start;position:sticky;top:0}
+  .nests{padding-top:0 !important}
+  .nests>.wf{display:none}
+}
 .star{position:absolute;border-radius:50%;background:#fff;opacity:.55;
   animation:tw var(--dr) ease-in-out var(--dl) infinite alternate;pointer-events:none}
 @keyframes tw{from{opacity:.12;transform:scale(.7)}to{opacity:.85;transform:scale(1.25)}}
@@ -143,7 +180,7 @@ input,button{font-size:16px}                /* stops iOS zooming on focus */
 .loginNote{padding:10px 13px;margin-bottom:14px}
 .loginNoteIcon{font-size:27px;line-height:1}
 .loginNoteAsk{font-size:15px}
-@media (max-height:860px) and (pointer:coarse){
+@media (max-height:860px) and (pointer:coarse),(max-height:720px){
   .loginHat{font-size:26px;margin-bottom:0}
   .loginNote{padding:8px 11px;margin-bottom:10px}
   .loginNoteIcon{display:none}

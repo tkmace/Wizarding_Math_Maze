@@ -19,7 +19,8 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
   const nest = nestById(profile.nest)
 
   return (
-    <div className="appear scroll" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px' }}>
+    <div className="appear scroll hub" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px' }}>
+      <div>
       {/* Wizard + rank. The nest crest hangs beside her: not a menu item, just
           the badge she belongs to, and a tap away from being changed. */}
       <div style={{ textAlign: 'center', marginBottom: 10, position: 'relative' }}>
@@ -156,6 +157,8 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
         <button className="bh" onClick={onLook} style={btn('ghost', { fontSize: 13 })}>🪞 My Wizard</button>
       </div>
 
+      </div>
+      <div>
       {/* Operations */}
       <div style={panel({ padding: '14px 16px', marginBottom: 12 })}>
         <div style={label()}>WHAT SHALL WE PRACTICE?</div>
@@ -259,6 +262,7 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
         </button>
       </div>
 
+      <div className="extras">
       {/* The paper, if she has bought one and is carrying it. Above the
           grown-up buttons because it is hers, and only here at all while the
           curio is worn — a newspaper left in the wardrobe is not delivered. */}
@@ -312,6 +316,8 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
             : '🔇 Sound on, but your device is silent — check the mute switch'}
       </button>
 
+      </div>
+
       <div style={{ display: 'flex', justifyContent: 'center', gap: 16, marginTop: 16, flexWrap: 'wrap' }}>
         {/* A wizard grows, and one who was measured badly should not be stuck
             with it. A link rather than a card: doing it twice in one afternoon
@@ -319,6 +325,7 @@ export default function Hub({ profile, ops, diff, onToggleOp, onSetDiff, onStart
         <button onClick={onAttune} style={linkStyle}>
           ✦ {profile.attuned ? 'Be measured again' : 'The Attunement'}
         </button>
+      </div>
       </div>
     </div>
   )

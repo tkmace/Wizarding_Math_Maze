@@ -168,7 +168,7 @@ export default function Wardrobe({ profile, onEquip, onBuy, onShop, onClose }) {
  */
 export function Sheet({ title, subtitle, onClose, children, closeLabel = 'Back to the Castle 🏰' }) {
   return (
-    <div className="appear scroll" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px' }}>
+    <div className="appear scroll shelves" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px' }}>
       <button className="bh" onClick={onClose} style={btn('gold', { width: '100%', marginBottom: 12 })}>
         {closeLabel}
       </button>

@@ -6,8 +6,10 @@ import { lookFor } from '../game/wizards.js'
 import { wornTrinkets } from '../game/trinkets.js'
 import { C, sans, serif } from './theme.js'
 import Controls from './Controls.jsx'
+import { beside, scale, sharp } from './fit.js'
 
 const MAX_PIXEL_W = 960     // ray count cap — one ray per pixel column
+const MAX_BIG = 1280        // the same on a desktop, where the maze is drawn far larger
 
 export default function GameView({
   maze, pos, form, profile, runPoints, total, stones, doorsLeft, effects,
@@ -17,7 +19,7 @@ export default function GameView({
   // and a bar that is already full.
   hud = null,
 }) {
-  const wrapRef = useRef(null)
+  const outerRef = useRef(null)
   const canvasRef = useRef(null)
   const miniRef = useRef(null)
   // Who is walking down the corridor: her own hair, and what she has put on.
@@ -26,7 +28,8 @@ export default function GameView({
   const trinkets = useMemo(() => wornTrinkets(profile), [profile?.trinkets, profile?.wearing])
   const animRef = useRef({ px: pos.col + 0.5, py: pos.row + 0.5, angle: FACING_ANGLES[pos.facing] })
   const targetRef = useRef({ ...animRef.current })
-  const [size, setSize] = useState({ w: 480, h: 320 })
+  const [size, setSize] = useState({ w: 480, h: 320, side: false })
+  const [cap, setCap] = useState(null)   // fewer rays, once this device has shown it is slow
 
   // Everything the render loop needs, refreshed every render so the loop never
   // closes over stale state.
@@ -36,11 +39,18 @@ export default function GameView({
   // ── Responsive canvas ───────────────────────────────────────────────────────
   useEffect(() => {
     const measure = () => {
-      const el = wrapRef.current
-      const availW = Math.min(el?.clientWidth || 480, 900)
+      if (beside()) {
+        // The pad and the score stand beside the maze, which gets the whole height.
+        const room = window.innerWidth - 20 - 14 - 236 * scale() - 4
+        const tall = window.innerHeight - 20 - 4
+        const w = Math.min(room, tall * 2)
+        setSize({ w: Math.floor(w), h: Math.floor(Math.min(tall, w * 0.72)), side: true })
+        return
+      }
+      const availW = Math.min(outerRef.current?.clientWidth || 480, 900) - 4
       const ratio = window.innerWidth < 620 ? 0.92 : 0.56
       const h = Math.min(availW * ratio, window.innerHeight * 0.54)
-      setSize({ w: Math.floor(availW), h: Math.floor(Math.max(190, h)) })
+      setSize({ w: Math.floor(availW), h: Math.floor(Math.max(190, h)), side: false })
     }
     measure()
     window.addEventListener('resize', measure)
@@ -65,14 +75,17 @@ export default function GameView({
 
   // ── Render loop ─────────────────────────────────────────────────────────────
   useEffect(() => {
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_W / Math.max(1, size.w), 2)
+    const most = cap || (size.side && size.w > 960 ? MAX_BIG : MAX_PIXEL_W)
+    const dpr = Math.min(window.devicePixelRatio || 1, most / Math.max(1, size.w), 2)
     const cv = canvasRef.current
     if (cv) { cv.width = Math.floor(size.w * dpr); cv.height = Math.floor(size.h * dpr) }
     const mm = miniRef.current
-    if (mm) { const s = Math.min(2, window.devicePixelRatio || 1); mm.width = 152 * s; mm.height = 152 * s }
+    if (mm) { const s = sharp(); mm.width = 152 * s; mm.height = 152 * s }
 
-    let raf, last = performance.now()
+    let raf, last = performance.now(), frames = 0, slow = 0
     const loop = t => {
+      if (t - last > 34) slow++
+      if (++frames >= 90) { if (slow > 45 && most > 720) setCap(Math.max(720, Math.round(most * 0.8))); frames = slow = 0 }
       const dt = Math.min(60, t - last); last = t
       const s = sceneRef.current
       const a = animRef.current, tg = targetRef.current
@@ -107,7 +120,7 @@ export default function GameView({
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [size.w, size.h])
+  }, [size.w, size.h, size.side, cap])
 
   // ── Keyboard ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -115,7 +128,7 @@ export default function GameView({
     const map = { ArrowUp: 'forward', ArrowDown: 'backward', ArrowLeft: 'turnLeft', ArrowRight: 'turnRight',
                   w: 'forward', s: 'backward', a: 'turnLeft', d: 'turnRight' }
     const h = e => {
-      const act = map[e.key]
+      const act = map[e.key] || map[e.key.toLowerCase()]      // Caps Lock
       if (act) { e.preventDefault(); onAction(act) }
     }
     window.addEventListener('keydown', h)
@@ -139,6 +152,18 @@ export default function GameView({
     touch.current = null
   }, [onAction, paused])
 
+  // The same with a mouse: a click walks on, a drag turns. Fingers are handled above.
+  const mouse = useRef(null)
+  const onMouseDown = useCallback(e => { if (e.pointerType === 'mouse' && e.button === 0) mouse.current = { x: e.clientX, y: e.clientY } }, [])
+  const onMouseUp = useCallback(e => {
+    const from = mouse.current; mouse.current = null
+    if (paused || !from || e.pointerType !== 'mouse') return
+    const dx = e.clientX - from.x, dy = e.clientY - from.y
+    if (Math.hypot(dx, dy) < 26) onAction('forward')
+    else if (Math.abs(dx) > Math.abs(dy)) onAction(dx > 0 ? 'turnRight' : 'turnLeft')
+    else onAction(dy > 0 ? 'backward' : 'forward')
+  }, [onAction, paused])
+
   // ── Compass and side signposts ──────────────────────────────────────────────
   const guide = useMemo(
     () => maze ? guideBearing(maze.grid, pos.row, pos.col) : null,
@@ -159,10 +184,10 @@ export default function GameView({
   const gatePct = maze?.pointsRequired ? Math.min(1, runPoints / maze.pointsRequired) : 1
 
   return (
-    <div style={{ width: '100%', maxWidth: 900, zIndex: 10 }}>
+    <div ref={outerRef} className={size.side ? 'play beside' : 'play'}>
       {/* HUD */}
-      {hud || (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, padding: '0 2px' }}>
+      {hud ? <div className="big">{hud}</div> : (
+        <div className="big chips" style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, padding: '0 2px' }}>
           <Chip label="RUN" value={runPoints} color={C.gold} />
           <Chip label="TOTAL" value={total} color={C.dim} />
           <Chip label="🚪" value={doorsLeft} color={C.teal} />
@@ -172,7 +197,7 @@ export default function GameView({
 
       {/* Exit gate progress */}
       {!hud && maze?.pointsRequired > 0 && (
-        <div style={{ marginBottom: 7, padding: '0 2px' }}>
+        <div className="big" style={{ marginBottom: 7, padding: '0 2px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9.5, fontWeight: 900, letterSpacing: 1, marginBottom: 3 }}>
             <span style={{ fontFamily: serif, color: gateMet ? C.good : C.gold }}>
               {gateMet ? '★ EXIT UNSEALED' : `🔒 EXIT SEALED — ${need} MORE`}
@@ -191,15 +216,17 @@ export default function GameView({
       )}
 
       {/* Viewport */}
-      <div ref={wrapRef} style={{ position: 'relative', width: '100%', borderRadius: 18, overflow: 'hidden', border: `2px solid ${C.line}`, background: '#04030f' }}>
+      <div className="view" style={{ position: 'relative', width: size.w + 4, borderRadius: 18, overflow: 'hidden', border: `2px solid ${C.line}`, background: '#04030f' }}>
         <canvas
           ref={canvasRef}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
+          onPointerDown={onMouseDown}
+          onPointerUp={onMouseUp}
           style={{ display: 'block', width: '100%', height: size.h, touchAction: 'none' }}
         />
 
-        <button className="bh" onClick={onExit} style={{
+        <button className="bh big" onClick={onExit} aria-label="Back to the castle" style={{
           position: 'absolute', top: 8, left: 8, zIndex: 2,
           padding: '7px 10px', borderRadius: 10, border: `1.5px solid ${C.lineHi}`,
           background: 'rgba(10,8,34,.85)', color: C.dim,
@@ -214,12 +241,12 @@ export default function GameView({
         {side && <SideTab dir="right" cell={side.right} />}
 
         {/* Minimap */}
-        <div style={{ position: 'absolute', top: 8, right: 8, borderRadius: 12, overflow: 'hidden', boxShadow: '0 3px 14px #000a' }}>
+        <div className="big" style={{ position: 'absolute', top: 8, right: 8, borderRadius: 12, overflow: 'hidden', boxShadow: '0 3px 14px #000a' }}>
           <canvas ref={miniRef} style={{ display: 'block', width: 108, height: 108 }} />
         </div>
 
         {showCompass !== false && rel != null && (
-          <div style={{
+          <div className="big" style={{
             position: 'absolute', top: 124, right: 8, width: 108,
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
             background: 'rgba(8,6,28,.78)', border: `1.5px solid ${guide.target === 'exit' ? C.good : C.gold}66`,
@@ -240,7 +267,7 @@ export default function GameView({
             until the puzzle opens, so there's nothing to pre-solve. Beside her
             rather than on top of her: she stands in the middle. */}
         {(shelfAhead || bookAhead) && (
-          <div className="pulseRing" style={{
+          <div className="pulseRing big" style={{
             position: 'absolute', bottom: 10, left: 10,
             background: 'rgba(8,6,28,.9)', border: `2px solid ${C.gold}`,
             borderRadius: 12, padding: '7px 10px', textAlign: 'center', whiteSpace: 'nowrap',
@@ -254,7 +281,7 @@ export default function GameView({
           </div>
         )}
         {aheadQ && (
-          <div className="pulseRing" style={{
+          <div className="pulseRing big" style={{
             position: 'absolute', bottom: 10, left: 10,
             background: 'rgba(8,6,28,.9)', border: `2px solid ${aheadQ.color}`,
             borderRadius: 12, padding: '7px 10px', textAlign: 'center', whiteSpace: 'nowrap',
@@ -270,7 +297,7 @@ export default function GameView({
         )}
       </div>
 
-      <Controls onAction={onAction} disabled={paused} />
+      <div className="big pad"><Controls onAction={onAction} disabled={paused} /></div>
     </div>
   )
 }
@@ -283,7 +310,7 @@ function SideTab({ dir, cell }) {
              : { c: '#8f8fd0', t: 'PATH' }
   const left = dir === 'left'
   return (
-    <div style={{
+    <div className="big" style={{
       position: 'absolute', top: '50%', [left ? 'left' : 'right']: 0,
       transform: 'translateY(-50%)',
       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,

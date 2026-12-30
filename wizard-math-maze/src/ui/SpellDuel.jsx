@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { drawCreature, drawBolt } from '../engine/creatureSprite.js'
 import { drawWizard } from '../engine/wizardSprite.js'
@@ -107,7 +108,7 @@ export default function SpellDuel({ creature, ops, diff, profile, form, appearan
   useEffect(() => {
     const cv = canvasRef.current
     if (!cv) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = sharp()
     const resize = () => {
       cv.width = cv.clientWidth * dpr
       cv.height = cv.clientHeight * dpr
@@ -220,8 +221,8 @@ export default function SpellDuel({ creature, ops, diff, profile, form, appearan
       alignItems: 'center', justifyContent: 'center', padding: 12,
       background: 'rgba(4,3,18,.9)', backdropFilter: 'blur(6px)',
     }}>
-      <div className={`appear scroll ${shake ? 'shake' : ''}`} style={{
-        width: '100%', maxWidth: 410, maxHeight: '96vh', overflowY: 'auto',
+      <div className={`appear scroll card ${shake ? 'shake' : ''}`} style={{
+        width: '100%', maxWidth: 410, overflowY: 'auto',
         background: C.panel, border: `3px solid ${phase === 'won' ? C.good : phase === 'lost' ? C.bad : creature.accent}`,
         borderRadius: 24, padding: '14px 14px 16px',
         boxShadow: `0 0 44px ${creature.accent}44`,
@@ -234,7 +235,7 @@ export default function SpellDuel({ creature, ops, diff, profile, form, appearan
         </div>
 
         <canvas ref={canvasRef} style={{
-          display: 'block', width: '100%', height: 200,
+          display: 'block', width: '100%', height: 'min(200px, 30vh)',
           borderRadius: 14, border: `1.5px solid ${C.line}`,
         }} />
 
@@ -255,7 +256,7 @@ export default function SpellDuel({ creature, ops, diff, profile, form, appearan
                 return (
                   <button key={v} className="bh" onClick={() => pick(v)}
                     disabled={out || good != null} style={{
-                    minHeight: 66, borderRadius: 16,
+                    minHeight: 'min(66px, 12vh)', borderRadius: 16,
                     cursor: out || good != null ? 'default' : 'pointer',
                     border: `2px solid ${hit ? C.good : out ? C.line : q.color}`,
                     background: hit ? `${C.good}33` : out ? '#0d0d22' : `${q.color}1f`,

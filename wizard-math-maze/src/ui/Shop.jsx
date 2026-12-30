@@ -39,7 +39,7 @@ export default function Shop({ profile, onBuy, onWear, onClose, from = 'wardrobe
       onClose={onClose}
       closeLabel={from === 'hub' ? 'Back to the Castle 🏰' : 'Back to the Wardrobe 🧥'}
     >
-      <div style={{ display: 'grid', gap: 10 }}>
+      <div className="pairs" style={{ display: 'grid', gap: 10 }}>
         {TRINKETS.map(tr => {
           const b = buyTrinketState(profile, tr)
           const has = !!b.own

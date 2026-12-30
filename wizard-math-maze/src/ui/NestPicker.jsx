@@ -22,7 +22,7 @@ export default function NestPicker({ current, onChoose, onClose }) {
   const staying = !!chosen && chosen.id === current
 
   return (
-    <div className="appear scroll" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px', textAlign: 'center' }}>
+    <div className="appear scroll nests" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px', textAlign: 'center' }}>
       <div className="wf" style={{ fontSize: 40 }}>🪶</div>
       <h2 style={{
         fontFamily: serif, fontSize: 'clamp(22px,6.5vw,30px)', fontWeight: 900, color: C.gold,
@@ -33,7 +33,7 @@ export default function NestPicker({ current, onChoose, onClose }) {
         into the maze.
       </p>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 10 }}>
+      <div className="four" style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 10 }}>
         {NESTS.map(n => {
           const on = sel === n.id
           return (

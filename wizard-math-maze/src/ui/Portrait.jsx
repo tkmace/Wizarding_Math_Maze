@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef } from 'react'
 import { drawPortrait } from '../engine/portrait.js'
 import { lookFor } from '../game/wizards.js'
@@ -32,7 +33,7 @@ export default function Portrait({ profile, form, size = 200, animate = true, rF
   useEffect(() => {
     const cv = ref.current
     if (!cv) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = sharp()
     cv.width = Math.round(size * dpr)
     cv.height = Math.round(size * dpr)
     // Shape from the character she picked; colour from what she chose in My

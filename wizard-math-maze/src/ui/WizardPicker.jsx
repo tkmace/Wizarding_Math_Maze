@@ -33,7 +33,8 @@ export default function WizardPicker({ profile, form, onChoose, onClose }) {
   const asSeen = id => ({ ...profile, wizard: id, appearance: first ? {} : profile.appearance })
 
   return (
-    <div className="appear scroll" style={{ zIndex: 10, width: '100%', maxWidth: 460, padding: '8px 14px 24px' }}>
+    <div className="appear scroll duo" style={{ zIndex: 10, width: '100%', maxWidth: 460, padding: '8px 14px 24px' }}>
+      <div>
       {onClose && (
         <button className="bh" onClick={onClose} style={btn('gold', { width: '100%', marginBottom: 12 })}>
           Back to the Castle 🏰
@@ -62,6 +63,9 @@ export default function WizardPicker({ profile, form, onChoose, onClose }) {
         </div>
       </div>
 
+      </div>
+
+      <div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginBottom: 14 }}>
         {WIZARDS.map(w => {
           const on = w.id === sel
@@ -104,6 +108,7 @@ export default function WizardPicker({ profile, form, onChoose, onClose }) {
         style={btn('gold', { width: '100%', fontSize: 17, minHeight: 56 })}>
         This is me ✦
       </button>
+      </div>
     </div>
   )
 }

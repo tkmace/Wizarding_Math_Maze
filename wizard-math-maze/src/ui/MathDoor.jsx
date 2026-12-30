@@ -1,3 +1,4 @@
+import { scale } from './fit.js'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { buildHint, opByKey } from '../game/math.js'
 import { C, sans, serif, btn } from './theme.js'
@@ -13,6 +14,9 @@ import Hint from './Hint.jsx'
  *  - a visual hint rather than the answer, free after two misses;
  *  - no dead end — she can always step back and try another corridor.
  */
+// A short, wide screen puts the keypad beside the question, which takes the pad's room.
+const hasRoom = () => window.innerWidth >= 840 * scale() && (window.innerHeight > 680 || window.innerWidth >= 1050)
+
 /**
  * `exam` is the Attunement's door: one answer, no hints, no walking away.
  *
@@ -27,9 +31,9 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
   // Two panels side by side need roughly 840px. That's an iPad in either
   // orientation and any laptop; a phone keeps the single panel it had.
   const [roomy, setRoomy] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth >= 840)
+    () => typeof window !== 'undefined' && hasRoom())
   useEffect(() => {
-    const on = () => setRoomy(window.innerWidth >= 840)
+    const on = () => setRoomy(hasRoom())
     window.addEventListener('resize', on)
     window.addEventListener('orientationchange', on)
     return () => {
@@ -169,7 +173,7 @@ export default function MathDoor({ q, stones, swiftMs = 0, bigKeypad, exam = fal
         display: 'flex', alignItems: 'stretch', justifyContent: 'center',
         gap: 12, maxHeight: '96vh', width: '100%',
       }}>
-      <div className={`appear scroll ${shake ? 'shake' : ''}`} style={{
+      <div className={`appear scroll door ${shake ? 'shake' : ''}`} style={{
         width: '100%', maxWidth: 400,
         background: C.panel,
         border: `3px solid ${q.color}`,

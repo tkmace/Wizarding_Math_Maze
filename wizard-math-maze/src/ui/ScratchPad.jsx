@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { C, sans, serif } from './theme.js'
 
@@ -24,7 +25,7 @@ export default function ScratchPad({ height, tint = C.teal }) {
     const cv = canvasRef.current
     if (!cv) return
     const ctx = cv.getContext('2d')
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = sharp()
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     const w = cv.width / dpr, h = cv.height / dpr
 
@@ -72,7 +73,7 @@ export default function ScratchPad({ height, tint = C.teal }) {
     const cv = canvasRef.current
     if (!cv) return
     const size = () => {
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      const dpr = sharp()
       const w = Math.max(1, Math.round(cv.clientWidth * dpr))
       const h = Math.max(1, Math.round(cv.clientHeight * dpr))
       if (cv.width === w && cv.height === h) return      // resizing clears it
@@ -89,7 +90,8 @@ export default function ScratchPad({ height, tint = C.teal }) {
 
   const at = e => {
     const r = canvasRef.current.getBoundingClientRect()
-    return { x: e.clientX - r.left, y: e.clientY - r.top }
+    const k = r.width / (canvasRef.current.offsetWidth || r.width)   // cards are drawn bigger on a big monitor
+    return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k }
   }
 
   const down = e => {
@@ -147,7 +149,7 @@ export default function ScratchPad({ height, tint = C.teal }) {
         }}
       />
       <div style={{ color: C.faint, fontSize: 10.5, textAlign: 'center', marginTop: 8, lineHeight: 1.5 }}>
-        Work it out here with your finger. Nothing you draw is marked.
+        Work it out here with your finger or the mouse. Nothing you draw is marked.
       </div>
     </div>
   )

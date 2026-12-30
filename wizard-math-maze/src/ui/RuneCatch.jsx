@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { encounterQuestion, answerChoices } from '../game/encounters.js'
 import { C, sans, serif } from './theme.js'
@@ -103,7 +104,7 @@ export default function RuneCatch({ creature, ops, diff, profile, onDone }) {
   useEffect(() => {
     const cv = canvasRef.current
     if (!cv) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = sharp()
     const resize = () => {
       cv.width = cv.clientWidth * dpr
       cv.height = cv.clientHeight * dpr
@@ -217,8 +218,8 @@ export default function RuneCatch({ creature, ops, diff, profile, onDone }) {
       alignItems: 'center', justifyContent: 'center', padding: 12,
       background: 'rgba(4,3,18,.9)', backdropFilter: 'blur(6px)',
     }}>
-      <div className="appear scroll" style={{
-        width: '100%', maxWidth: 410, maxHeight: '96vh', overflowY: 'auto',
+      <div className="appear scroll card" style={{
+        width: '100%', maxWidth: 410, overflowY: 'auto',
         background: C.panel,
         border: `3px solid ${phase === 'won' ? C.good : phase === 'lost' ? C.bad : C.teal}`,
         borderRadius: 24, padding: '14px 14px 16px',
@@ -251,7 +252,7 @@ export default function RuneCatch({ creature, ops, diff, profile, onDone }) {
           onClick={tap}
           onTouchEnd={tap}
           style={{
-            display: 'block', width: '100%', height: 250,
+            display: 'block', width: '100%', height: 'min(250px, 44vh)',
             borderRadius: 14, border: `1.5px solid ${C.line}`,
             touchAction: 'manipulation', cursor: 'pointer',
           }}

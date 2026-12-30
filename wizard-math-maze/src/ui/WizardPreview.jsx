@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef } from 'react'
 import { drawWizard } from '../engine/wizardSprite.js'
 import { lookFor } from '../game/wizards.js'
@@ -28,7 +29,7 @@ export default function WizardPreview({ profile, form, appearance, size = 140, v
     // browser scale down costs nothing at these sizes and keeps the same art.
     const dpr = size < 120
       ? Math.min(3, Math.max(2, window.devicePixelRatio || 1))
-      : Math.min(2, window.devicePixelRatio || 1)
+      : sharp()
     cv.width = Math.round(size * dpr)
     cv.height = Math.round(size * dpr)
     const face = wizId || app ? lookFor({ wizard: wizId, appearance: app }) : null

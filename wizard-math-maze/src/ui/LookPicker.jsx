@@ -32,7 +32,8 @@ export default function LookPicker({ profile, onSave, onClose, onNest, onWizard 
   const set = (key, value) => setLook(l => ({ ...l, [key]: value }))
 
   return (
-    <div className="appear scroll" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px' }}>
+    <div className="appear scroll duo top" style={{ zIndex: 10, width: '100%', maxWidth: 470, padding: '8px 14px 24px' }}>
+      <div>
       {/* The way out lives at the top as well as the bottom — this page is long
           and scrolling to the end to get home is a chore on a tablet. */}
       {!first && (
@@ -117,6 +118,9 @@ export default function LookPicker({ profile, onSave, onClose, onNest, onWizard 
         </button>
       </div>
 
+      </div>
+
+      <div>
       <div style={panel({ padding: '14px 16px', marginBottom: 10 })}>
         <div style={label()}>SKIN</div>
         <Swatches
@@ -196,6 +200,7 @@ export default function LookPicker({ profile, onSave, onClose, onNest, onWizard 
       <button className="bh" onClick={onClose} style={btn('ghost', { width: '100%', marginTop: 9, fontSize: 13 })}>
         {first ? 'Skip for now →' : '🏰 Back to the Castle — don\'t save'}
       </button>
+      </div>
     </div>
   )
 }

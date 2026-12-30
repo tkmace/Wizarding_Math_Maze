@@ -1,3 +1,4 @@
+import { sharp } from './fit.js'
 import { useEffect, useRef, useState } from 'react'
 import { drawCreature } from '../engine/creatureSprite.js'
 import { duelIsTimed, sneakOffer } from '../game/encounters.js'
@@ -39,7 +40,7 @@ export default function Encounter({ kind, creature, ops, diff, profile, form, ap
         alignItems: 'center', justifyContent: 'center', padding: 14,
         background: 'rgba(4,3,18,.9)', backdropFilter: 'blur(6px)',
       }}>
-        <div className="appear" style={{
+        <div className="appear scroll card" style={{
           width: '100%', maxWidth: 380, textAlign: 'center',
           background: C.panel, border: `3px solid ${creature.accent}`,
           borderRadius: 24, padding: '20px 18px',
@@ -48,7 +49,7 @@ export default function Encounter({ kind, creature, ops, diff, profile, form, ap
           <div style={{ fontFamily: serif, fontSize: 14, letterSpacing: 2, color: creature.accent, fontWeight: 900 }}>
             SOMETHING BLOCKS THE WAY
           </div>
-          <CreaturePreview creature={creature} size={150} />
+          <CreaturePreview creature={creature} size={window.innerHeight < 560 ? 90 : 150} />
           <div style={{ color: '#fff', fontWeight: 900, fontSize: 25, fontFamily: sans }}>{creature.name}</div>
           {/* No "easier than the doors" here. The questions ARE gentler, but
               saying so out loud turns a fight into a consolation prize. */}
@@ -106,7 +107,7 @@ function CreaturePreview({ creature, size }) {
   useEffect(() => {
     const cv = ref.current
     if (!cv) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = sharp()
     cv.width = size * dpr; cv.height = size * dpr
     let raf
     const frame = t => {

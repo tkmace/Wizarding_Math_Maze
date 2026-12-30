@@ -21,7 +21,7 @@ export default function Coach({ id, onClose }) {
       alignItems: 'center', justifyContent: 'center', padding: 16,
       background: 'rgba(4,3,18,.72)', backdropFilter: 'blur(3px)',
     }}>
-      <div className="appear" style={{
+      <div className="appear scroll card" style={{
         width: '100%', maxWidth: 380, textAlign: 'center',
         background: C.panel, border: `3px solid ${C.gold}`, borderRadius: 24,
         padding: '20px 20px 18px', boxShadow: `0 0 44px ${C.gold}44`,

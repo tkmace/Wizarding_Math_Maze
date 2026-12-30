@@ -35,6 +35,8 @@ is more accurate.
 src/game/    rules — no rendering, no React, testable in plain node
 src/engine/  canvas drawing — no React
 src/ui/      React screens, as little logic as possible
+  fit.js     How big the maze and the text are on each window: beside() puts the pad at
+             the side on computers and phones held sideways, scale() grows it on a monitor
 src/store/   localStorage, schema migration, optional cloud mirror
 api/         one Vercel function over Neon
 ```
