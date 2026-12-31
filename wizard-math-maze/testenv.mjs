@@ -64,7 +64,12 @@ export async function launch(extra = {}) {
   })
   // These harnesses walk the flat castle, the one a device without 3D gets.
   // The 3D castle is the same rules behind other screens.
-  const flat = c => c.addInitScript(() => { try { localStorage.setItem('wmm.flat', '1') } catch { /* no storage */ } })
+  // Its scripts are left out as well: three.js draws from Math.random while it
+  // loads, which would hand every seeded test a different maze.
+  const flat = async c => {
+    await c.addInitScript(() => { try { localStorage.setItem('wmm.flat', '1') } catch { /* no storage */ } })
+    await c.route(/\/(3d|builder)\/.*\.js/, r => r.fulfill({ contentType: 'text/javascript', body: '' }))
+  }
   const page = b.newPage.bind(b), context = b.newContext.bind(b)
   b.newContext = async o => { const c = await context(o); await flat(c); return c }
   b.newPage = async o => { const p = await page(o); await flat(p); return p }
