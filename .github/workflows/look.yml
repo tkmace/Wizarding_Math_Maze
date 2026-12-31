@@ -3,19 +3,21 @@ on:
   push:
     branches: [look-3d]
 jobs:
-  look:
+  why:
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
-        include: [{engine: chrome, size: laptop, part: live}, {engine: webkit, size: ipad, part: live}, {engine: chrome, size: phone, part: fresh}, {engine: webkit, size: ipad, part: fresh}, {engine: chrome, size: laptop, part: tower}, {engine: webkit, size: ipad, part: tower}, {engine: chrome, size: phone, part: tower}, {engine: webkit, size: ipad, part: duel}, {engine: chrome, size: phone, part: leave}]
-    env:
-      PART: ${{ matrix.part }}
-      WHO: ${{ matrix.who }}
-      ENGINE: ${{ matrix.engine }}
-      ONLY: ${{ matrix.size }}
+        t: [keytest, wiretest]
+        mode: [asis, blocked, old]
+    defaults: { run: { working-directory: wizard-math-maze } }
     steps:
       - uses: actions/checkout@v4
-      - run: cd look/tools && (npm init -y >/dev/null && npm i --no-audit --no-fund playwright && ([ "$ENGINE" = chrome ] || npx playwright install --with-deps webkit)) >/dev/null 2>&1 || echo "TRIAL FAILED, setup"
-      - run: cd look/tools && node look.mjs || echo "TRIAL FAILED, see above"
+        with: { fetch-depth: 0 }
+      - if: matrix.mode == 'blocked'
+        run: cp ../blocked.mjs testenv.mjs
+      - if: matrix.mode == 'old'
+        run: git checkout 58ebba3 -- src index.html testenv.mjs runtests.mjs && rm -rf public/3d public/builder
+      - run: npm ci >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1 && npx vite build | tail -1
+      - run: for i in 1 2; do node ${{ matrix.t }}.mjs 2>&1 | tail -60 || true; done
