@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: [{engine: chrome, size: laptop, part: start}, {engine: chrome, size: phone, part: start}, {engine: webkit, size: ipad, part: start}, {engine: chrome, size: laptop, part: move}, {engine: webkit, size: ipad, part: move}, {engine: chrome, size: laptop, part: live}, {engine: webkit, size: ipad, part: live}, {engine: chrome, size: phone, part: fresh}, {engine: chrome, size: laptop, part: fresh}, {engine: chrome, size: laptop, part: flat}, {engine: chrome, size: ipad, part: castle}, {engine: chrome, size: laptop, part: duel}, {engine: webkit, size: ipad, part: walk}]
+        include: [{engine: chrome, size: laptop, part: live}, {engine: webkit, size: ipad, part: live}, {engine: chrome, size: phone, part: fresh}, {engine: webkit, size: ipad, part: fresh}, {engine: chrome, size: laptop, part: tower}, {engine: webkit, size: ipad, part: tower}, {engine: chrome, size: phone, part: tower}, {engine: webkit, size: ipad, part: duel}, {engine: chrome, size: phone, part: leave}]
     env:
       PART: ${{ matrix.part }}
       WHO: ${{ matrix.who }}
