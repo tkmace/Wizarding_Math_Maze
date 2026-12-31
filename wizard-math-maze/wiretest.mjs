@@ -177,7 +177,9 @@ let loud = 0                      // voices on the last step loud enough to have
 // (AMBUSH_MS), so the sound belongs to the step BEFORE the card is on screen.
 // Measuring when the card appears finds nothing — movement is blocked by then.
 let lastStep = 0, moves = 0
-const atDoor = async () => (await page.locator('text=/^◆ SEALED DOOR|^◆ RUNE OF RETURN/').count()) > 0
+// The spellbook asks a question just like a door, and walking is blocked until
+// it is answered. Left out of this list, it holds the walk still for good.
+const atDoor = async () => (await page.locator('text=/^◆ SEALED DOOR|^◆ RUNE OF RETURN|^📖 THE SPELLBOOK/').count()) > 0
 const atWin = async () => (await page.locator('button', { hasText: 'Return to Castle' }).count()) > 0
 const atCreature = async () => (await page.locator('text=SOMETHING BLOCKS THE WAY').count()) > 0
 const turnL = async () => { await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(45) }
@@ -233,8 +235,14 @@ for (let i = 0; i < 700 && !won; i++) {
     // disabled — so fall back to backing away, which is always allowed. See
     // the three ways out in ui/Encounter.jsx.
     const slip = page.locator('button', { hasText: 'Slip past' })
-    if (await slip.count() && await slip.first().isEnabled()) await slip.first().click()
-    else await page.locator('button', { hasText: 'Back away' }).click()
+    const out = await slip.count() && await slip.first().isEnabled()
+      ? slip.first() : page.locator('button', { hasText: 'Back away' })
+    // The first creature also brings a coach card ("Raise my wand"), and it can
+    // open just after clearCoach looked. It covers these buttons, so an ordinary
+    // click waits thirty seconds for something only this loop can dismiss, and
+    // then takes the whole run down. Give up quickly instead: the next time
+    // round, clearCoach puts the card away and this tries again.
+    await out.click({ timeout: 1500 }).catch(e => { if (e.name !== 'TimeoutError') throw e })
     await page.waitForTimeout(260); continue
   }
   if (await atDoor()) {
