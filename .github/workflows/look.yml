@@ -1,0 +1,21 @@
+name: look
+on:
+  push:
+    branches: [look-3d]
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{engine: chrome, size: laptop, part: start}, {engine: chrome, size: phone, part: start}, {engine: webkit, size: ipad, part: start}, {engine: chrome, size: laptop, part: move}, {engine: webkit, size: ipad, part: move}, {engine: chrome, size: laptop, part: live}, {engine: webkit, size: ipad, part: live}, {engine: chrome, size: phone, part: fresh}, {engine: chrome, size: laptop, part: fresh}, {engine: chrome, size: laptop, part: flat}, {engine: chrome, size: ipad, part: castle}, {engine: chrome, size: laptop, part: duel}, {engine: webkit, size: ipad, part: walk}]
+    env:
+      PART: ${{ matrix.part }}
+      WHO: ${{ matrix.who }}
+      ENGINE: ${{ matrix.engine }}
+      ONLY: ${{ matrix.size }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd look/tools && (npm init -y >/dev/null && npm i --no-audit --no-fund playwright && ([ "$ENGINE" = chrome ] || npx playwright install --with-deps webkit)) >/dev/null 2>&1 || echo "TRIAL FAILED, setup"
+      - run: cd look/tools && node look.mjs || echo "TRIAL FAILED, see above"

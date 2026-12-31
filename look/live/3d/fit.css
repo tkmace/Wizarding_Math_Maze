@@ -1,0 +1,6 @@
+/* How the arcade's games fit a screen: one place, for every game here.
+   --H is the height the browser really leaves for the page (bars come and go on tablets, and Windows laptops lose a lot to them).
+   --u is one "dot" for words, buttons and cards. It is a plain 1px on phones, tablets and laptops, and grows on big monitors,
+   so that nothing looks lost there. In a game, write calc(20*var(--u)) where you would write 20px. */
+:root{--H:100vh;--u:clamp(1px,min(100vw/1366,var(--H)/760),2px)}
+@supports(height:100dvh){:root{--H:100dvh}}

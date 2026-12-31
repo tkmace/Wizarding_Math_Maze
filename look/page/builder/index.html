@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wizard builder</title>
+<meta name="claude:search" content="A 3D avatar builder for a children's math maze game. Pick a face, hair, robe, colors, hat and staff for a small lifelike wizard who stands in a moonlit tower room, turns when dragged, walks and casts a spell. New hats, staffs and colors open at higher ranks.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Nunito:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="../3d/fit.css">
+<style>
+:root{--ink:#fff;--soft:#cfc0ff;--gold:#f9ca74;--panel:#15123c;--tile:#221e58;--line:#3f3a8c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{color-scheme:dark;background:#0b0a24;color:var(--ink);font:800 calc(15*var(--u))/1.3 Nunito,system-ui,sans-serif;display:grid;height:var(--H);grid-template:minmax(0,1fr)/minmax(0,1fr) clamp(calc(390*var(--u)),41vw,calc(560*var(--u)));-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+button:focus-visible,#view:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+h1,.act,.tab{font-family:Cinzel,Georgia,serif;font-weight:900}
+#stage{position:relative;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#view:active{cursor:grabbing}
+#top{position:absolute;inset:max(calc(12*var(--u)),env(safe-area-inset-top)) auto auto max(calc(16*var(--u)),env(safe-area-inset-left));pointer-events:none}
+h1{font-size:calc(27*var(--u));line-height:1.05;margin:0 0 calc(8*var(--u));color:var(--gold);text-shadow:0 2px 10px #000a}
+#rank{pointer-events:auto;display:inline-flex;align-items:center;background:#0b0a24cc;border-radius:99px;padding:calc(3*var(--u))}
+#rank button{width:calc(44*var(--u));height:calc(44*var(--u));border-radius:50%;background:var(--tile);font-size:calc(20*var(--u))}#rank button:disabled{opacity:.35;cursor:default}
+#rank div{width:calc(134*var(--u));text-align:center;line-height:1.15}#rank small{display:block;font-size:calc(13*var(--u));color:var(--soft);font-weight:700}
+#moves{position:absolute;left:0;right:0;bottom:max(calc(14*var(--u)),env(safe-area-inset-bottom));display:flex;justify-content:center;gap:calc(8*var(--u));padding:0 calc(10*var(--u));pointer-events:none}
+#moves button{pointer-events:auto;min-height:calc(46*var(--u));padding:0 calc(17*var(--u));border-radius:99px;background:#1b1748e6;box-shadow:inset 0 0 0 2px var(--line);white-space:nowrap}
+#moves button[aria-pressed=true]{background:var(--gold);color:#241300;box-shadow:none}
+#wait{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;background:#0b0a24;transition:opacity .5s;font-size:calc(19*var(--u));color:var(--soft)}#wait.gone{opacity:0;pointer-events:none}
+#side{background:var(--panel);display:flex;flex-direction:column;padding:0 max(calc(16*var(--u)),env(safe-area-inset-right)) max(calc(12*var(--u)),env(safe-area-inset-bottom)) calc(16*var(--u))}
+#tabs{display:flex;margin:0 calc(-16*var(--u)) calc(2*var(--u));background:#0f0d2e}
+.tab{flex:1;min-height:calc(50*var(--u));padding:0;background:none;color:var(--soft);font-size:calc(15*var(--u));font-weight:700}
+.tab[aria-selected=true]{background:var(--panel);color:var(--gold);box-shadow:inset 0 calc(3*var(--u)) var(--gold)}
+#picks{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0;padding:calc(4*var(--u)) calc(3*var(--u)) calc(10*var(--u));margin:0 calc(-3*var(--u));scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+h2{font:800 calc(14*var(--u))/1.2 Nunito,sans-serif;color:var(--soft);margin:calc(11*var(--u)) 0 calc(6*var(--u))}
+.tiles{display:grid;gap:calc(8*var(--u));grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.tile{position:relative;padding:0 0 calc(6*var(--u));border-radius:calc(14*var(--u));background:var(--tile);overflow:hidden;font-size:calc(13*var(--u));line-height:1.12;display:flex;flex-direction:column;align-items:center}
+.tile canvas{width:100%;aspect-ratio:var(--a,1);display:block;object-fit:contain}
+.tile span{min-height:2.2em;display:grid;place-items:center;padding:0 3px}
+.tile em{position:absolute;inset:auto 0 0;font-style:normal;background:#0b0a24;color:var(--gold);padding:calc(4*var(--u)) 2px calc(6*var(--u))}
+.tile.shut canvas{opacity:.5}.tile.price span{visibility:hidden}.tile.price em{color:#9fe8ff}.buy{flex:none;margin-left:10px;min-height:calc(40*var(--u));padding:0 calc(16*var(--u));border-radius:99px;background:#f9ca74;color:#1d1406;font-weight:900;font-size:calc(14.5*var(--u))}.buy:disabled{background:#2c2660;color:#b9b2e8}.tile.shut span{visibility:hidden}
+/* what is hers says so, and whether it is on */
+.tile.own::before{content:'Yours, off';position:absolute;z-index:1;left:calc(5*var(--u));top:calc(5*var(--u));padding:calc(2*var(--u)) calc(7*var(--u));border-radius:99px;background:#0b0a24d9;color:#cfc0ff;font-weight:900;font-size:calc(11*var(--u));line-height:1.35}.tile.own[aria-pressed=true]::before{content:'✓ On';background:var(--gold);color:#241300}.tile.own:not([aria-pressed=true]) canvas{opacity:.55}
+[aria-pressed=true].tile{box-shadow:0 0 0 calc(3*var(--u)) var(--gold)}
+.low{--a:1.12!important}.eight{--a:1.45}.nine{--a:2}.eyes span{min-height:1.5em}.shelf{position:relative;padding-bottom:calc(9*var(--u));margin-bottom:calc(8*var(--u))}.shelf::after{content:'';position:absolute;left:calc(-3*var(--u));right:calc(-3*var(--u));bottom:0;height:calc(6*var(--u));border-radius:3px;background:linear-gradient(#a9713f,#6b4326);box-shadow:0 2px 5px #0006}
+.dots{display:flex;flex-wrap:wrap;gap:calc(8*var(--u))}
+.dot{width:calc(44*var(--u));height:calc(44*var(--u));border-radius:50%;padding:0;background:linear-gradient(135deg,var(--c) 0 50%,var(--d,var(--c)) 50%);box-shadow:inset 0 0 0 2px #0005;position:relative}
+.dot[aria-pressed=true]{box-shadow:inset 0 0 0 2px #0005,0 0 0 calc(3*var(--u)) var(--panel),0 0 0 calc(6*var(--u)) var(--gold)}
+.dot.shut{opacity:.55}.dot.shut::after{content:'';position:absolute;inset:47% 29% 24%;border-radius:18%;background:#0b0a24;box-shadow:0 0 0 2px #fff8}.dot.shut::before{content:'';position:absolute;z-index:1;left:35%;right:35%;top:23%;height:27%;border:calc(3*var(--u)) solid #0b0a24;border-bottom:0;border-radius:99px 99px 0 0;filter:drop-shadow(0 0 1px #fff)}
+.chips{display:flex;flex-wrap:wrap;gap:calc(7*var(--u))}
+.chip{min-height:calc(44*var(--u));padding:0 calc(14*var(--u));border-radius:99px;background:var(--tile);font-size:calc(14*var(--u))}.chip[aria-pressed=true]{background:var(--gold);color:#241300}
+#say{min-height:calc(42*var(--u));display:flex;align-items:center;margin:calc(4*var(--u)) 0;color:var(--soft);font-weight:700;font-size:calc(14.5*var(--u))}
+.act{min-height:calc(52*var(--u));border-radius:calc(15*var(--u));background:var(--gold);color:#241300;font-size:calc(18*var(--u));width:100%}
+@media(max-aspect-ratio:1/1){body{grid-template:minmax(0,1fr) minmax(0,48%)/minmax(0,1fr)}.tiles.six{--a:1.85!important}.tiles.eight{--a:2.1}.tiles.nine{--a:3.1}.tiles.low{--a:1.6!important}.tiles.eyes{--a:2.4!important}.tiles.shelf{--a:1.75!important}.pair{display:grid;grid-template-columns:5fr 6fr;gap:0 20px}#side{padding-left:max(16px,calc(50vw - 340px));padding-right:max(16px,calc(50vw - 340px))}#tabs{margin:0 calc(-1*max(16px,50vw - 340px)) 2px;padding:0 max(0px,calc(50vw - 356px))}}
+@media(max-aspect-ratio:1/1) and (max-width:560px){body{grid-template-rows:minmax(0,1fr) minmax(0,54%)}h1{display:none}.tiles.eight,.tiles.low{--a:1.3!important}.tiles.nine{--a:2.4}.tiles.eyes{--a:2.6!important}#top{left:0;right:0;text-align:center;top:max(6px,env(safe-area-inset-top))}.pair{display:block}h2{margin:8px 0 5px}.tab{font-size:11.5px}.tiles.staffs{--n:3!important;--a:1.35!important}.tiles.spells{--n:2!important;--a:1.9!important}.tiles.eyes{--n:3!important}#moves button{padding:0 14px;min-height:44px}.tiles{gap:6px}.act{min-height:46px}#say{min-height:36px;font-size:14px}}
+@media(max-height:660px) and (min-aspect-ratio:1/1){.tab{min-height:44px}h2{margin:7px 0 4px}#say{min-height:34px;margin:0}.act{min-height:46px}h1{font-size:23px;margin-bottom:5px}.six{--a:1.45}.tiles.eight{--a:1.75}.tiles.nine{--a:2.3}.tiles.shelf{--a:1.7!important}.tiles.spells{--a:1.5!important}.tiles.low{--a:1.7!important}.tiles.eyes{--a:2.5!important}.tile span{min-height:1.5em}}
+@media(prefers-reduced-motion:reduce){#wait{transition:none}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" tabindex="0" aria-label="Your wizard. Drag, or use the left and right arrow keys, to turn."></canvas>
+  <div id="top"><h1>My wizard</h1><div id="rank" role="group" aria-label="Try a number of points"><button id="less" aria-label="Fewer points">‹</button><div><span id="rname"></span><small id="rpts"></small></div><button id="more" aria-label="More points">›</button></div></div>
+  <div id="moves"><button id="turn">Turn around</button><button id="walk" aria-pressed="false">Walk</button><button id="cast">Cast a spell</button></div>
+  <div id="wait">Waking your wizard…</div>
+</main>
+<section id="side" aria-label="Choices"><div id="tabs" role="tablist"></div><div id="picks" role="tabpanel"></div><div id="say" role="status"></div><button class="act" id="done">That’s me!</button></section>
+<script src="../3d/fit.js"></script>
+<script src="../3d/three.bundle.js"></script>
+<script src="../3d/lifelike.js"></script>
+<script src="../3d/wizards.js"></script>
+<script src="../3d/curios.js"></script>
+<script src="../3d/avatar.js"></script>
+<script src="js/room.js"></script>
+<script src="js/tower.js"></script>
+<script src="js/magic.js"></script>
+<script src="js/builder.js"></script>
+</body>
+</html>
