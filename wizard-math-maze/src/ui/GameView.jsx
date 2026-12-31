@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
 import { renderFrame } from '../engine/renderer.js'
+import { makeStage, ready3d, stageNow } from '../engine/stage3d.js'
 import { renderMinimap, compassRotation } from '../engine/minimap.js'
 import { FACING_ANGLES, guideBearing, openings, isOpen, isShelf, DOOR, END, WALL, cellKey } from '../game/maze.js'
 import { lookFor } from '../game/wizards.js'
@@ -11,6 +12,15 @@ import { beside, scale, sharp } from './fit.js'
 const MAX_PIXEL_W = 960     // ray count cap — one ray per pixel column
 const MAX_BIG = 1280        // the same on a desktop, where the maze is drawn far larger
 
+/** Eases a[k] to where it should be, with a gentle start as well as a gentle stop, and never faster than most. */
+function damp(a, k, to, time, most, dt) {
+  if (!(dt > 0)) return
+  const v = '_' + k, w = 2 / time, x = w * dt, e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x), far = Math.max(-most * time, Math.min(most * time, a[k] - to)), end = a[k] - far, q = ((a[v] || 0) + w * far) * dt
+  a[v] = ((a[v] || 0) - w * q) * e; let n = end + (far + q) * e
+  if ((to - a[k] > 0) === (n > to)) { n = to; a[v] = 0 }
+  a[k] = n
+}
+
 export default function GameView({
   maze, pos, form, profile, runPoints, total, stones, doorsLeft, effects,
   showCompass, paused, gateMet, onAction, onExit,
@@ -18,15 +28,33 @@ export default function GameView({
   // doors-remaining and no sealed exit, so the usual HUD would be four zeroes
   // and a bar that is already full.
   hud = null,
+  look3d = null,
+  onSummon = null,
+  battle = null, foeHere = false,      // the panel of a fight, in place of the arrows, and whether a creature is about
 }) {
+  // She walks, so the arrows wait for her: one step can be asked for ahead of time, and a held arrow stops with the finger.
+  const ahead = useRef(null), held = useRef(0)
+  const go = useCallback(what => {
+    if (!stage.current) { onAction(what); return }
+    held.current++
+    const a = animRef.current, tg = targetRef.current, off = Math.abs(Math.atan2(Math.sin(tg.angle - a.angle), Math.cos(tg.angle - a.angle)))
+    if (Math.hypot(tg.px - a.px, tg.py - a.py) > 0.55 || off > 0.6) ahead.current = what; else { ahead.current = null; onAction(what) }
+  }, [onAction])
+  const goRef = useRef(go); goRef.current = go
+  useEffect(() => { if (paused) ahead.current = null }, [paused])
+  useEffect(() => {
+    const up = () => { if (held.current > 1) ahead.current = null; held.current = 0 }, names = ['pointerup', 'pointercancel', 'keyup', 'blur']
+    names.forEach(n => window.addEventListener(n, up)); return () => names.forEach(n => window.removeEventListener(n, up))
+  }, [])
   const outerRef = useRef(null)
   const canvasRef = useRef(null)
   const miniRef = useRef(null)
+  const stageCv = useRef(null), stage = useRef(null)
   // Who is walking down the corridor: her own hair, and what she has put on.
   const appearance = profile?.appearance
   const face = useMemo(() => lookFor(profile), [profile?.wizard, appearance])
   const trinkets = useMemo(() => wornTrinkets(profile), [profile?.trinkets, profile?.wearing])
-  const animRef = useRef({ px: pos.col + 0.5, py: pos.row + 0.5, angle: FACING_ANGLES[pos.facing] })
+  const animRef = useRef({ px: pos.col + 0.5, py: pos.row + 0.5, angle: FACING_ANGLES[pos.facing], body: FACING_ANGLES[pos.facing] })
   const targetRef = useRef({ ...animRef.current })
   const [size, setSize] = useState({ w: 480, h: 320, side: false })
   const [cap, setCap] = useState(null)   // fewer rays, once this device has shown it is slow
@@ -34,7 +62,7 @@ export default function GameView({
   // Everything the render loop needs, refreshed every render so the loop never
   // closes over stale state.
   const sceneRef = useRef(null)
-  sceneRef.current = { maze, pos, form, appearance, face, trinkets, nest: profile?.nest, effects, paused, gateMet }
+  sceneRef.current = { maze, pos, form, appearance, face, trinkets, nest: profile?.nest, effects, paused, gateMet, foeHere }
 
   // ── Responsive canvas ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -55,7 +83,11 @@ export default function GameView({
     measure()
     window.addEventListener('resize', measure)
     window.addEventListener('orientationchange', measure)
+    // Safari can lay the page out after this first look, which left the maze small in the middle of an iPad
+    const seen = typeof ResizeObserver !== 'undefined' && outerRef.current ? new ResizeObserver(measure) : null
+    seen?.observe(outerRef.current)
     return () => {
+      seen?.disconnect()
       window.removeEventListener('resize', measure)
       window.removeEventListener('orientationchange', measure)
     }
@@ -67,11 +99,21 @@ export default function GameView({
 
   // New maze: snap rather than slide in from wherever we were.
   useEffect(() => {
-    animRef.current = { px: pos.col + 0.5, py: pos.row + 0.5, angle: FACING_ANGLES[pos.facing] }
+    animRef.current = { px: pos.col + 0.5, py: pos.row + 0.5, angle: FACING_ANGLES[pos.facing], body: FACING_ANGLES[pos.facing] }
     targetRef.current = { ...animRef.current }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maze?.id])   // `id` changes only for a genuinely new maze, so solving a
                    // door updates the grid without teleporting the camera
+
+  // ── Her, in 3D ──────────────────────────────────────────────────────────────
+  // Without 3D on this device she is painted, as before.
+  useEffect(() => {
+    if (!look3d || !ready3d()) return
+    try { stage.current = makeStage(stageCv.current) } catch { return }
+    return () => { stage.current?.end(); stage.current = null }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => { if (look3d) stage.current?.dress(look3d) }, [look3d])
 
   // ── Render loop ─────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -79,6 +121,7 @@ export default function GameView({
     const dpr = Math.min(window.devicePixelRatio || 1, most / Math.max(1, size.w), 2)
     const cv = canvasRef.current
     if (cv) { cv.width = Math.floor(size.w * dpr); cv.height = Math.floor(size.h * dpr) }
+    stage.current?.size(size.w, size.h, Math.min(window.devicePixelRatio || 1, 2, dpr * 1.15))
     const mm = miniRef.current
     if (mm) { const s = sharp(); mm.width = 152 * s; mm.height = 152 * s }
 
@@ -86,30 +129,55 @@ export default function GameView({
     const loop = t => {
       if (t - last > 34) slow++
       if (++frames >= 90) { if (slow > 45 && most > 720) setCap(Math.max(720, Math.round(most * 0.8))); frames = slow = 0 }
-      const dt = Math.min(60, t - last); last = t
+      const dt = Math.max(0, Math.min(60, t - last)); last = t
       const s = sceneRef.current
       const a = animRef.current, tg = targetRef.current
-      const k = 1 - Math.exp(-13 * dt / 1000)
-
-      a.px += (tg.px - a.px) * k
-      a.py += (tg.py - a.py) * k
-      let da = tg.angle - a.angle
-      while (da > Math.PI) da -= Math.PI * 2
-      while (da < -Math.PI) da += Math.PI * 2
-      a.angle += da * k
+      const three = !!stage.current
+      const near = v => { while (v > Math.PI) v -= Math.PI * 2; while (v < -Math.PI) v += Math.PI * 2; return v }
+      let da = near(tg.angle - a.angle), walked = 0, turned = 0
+      if (three) {
+        // She walks at a walking pace instead of sliding, and turns herself first: the view swings round after her.
+        const dx = tg.px - a.px, dy = tg.py - a.py, d = Math.hypot(dx, dy)
+        const sec = dt / 1000, was2 = [a.px, a.py]
+        if (d > 0.0005) { damp(a, 'px', tg.px, 0.17, 3.2, sec); damp(a, 'py', tg.py, 0.17, 3.2, sec); walked = Math.hypot(a.px - was2[0], a.py - was2[1]) }
+        const db = near(tg.angle - a.body), was = a.body
+        damp(a, 'body', a.body + db, 0.12, 5.5, sec); turned = Math.abs(a.body - was)
+        damp(a, 'angle', a.angle + da, 0.2, 3.4, sec)
+        if (ahead.current) { const what = ahead.current; ahead.current = null; held.current--; goRef.current(what) }
+      } else {
+        const k = 1 - Math.exp(-13 * dt / 1000)
+        a.px += (tg.px - a.px) * k
+        a.py += (tg.py - a.py) * k
+        a.angle += da * k
+      }
       const moving = Math.hypot(tg.px - a.px, tg.py - a.py) > 0.02 || Math.abs(da) > 0.03
+
+      // In a fight the view may step back a little, to give the two of them room.
+      let vx = a.px, vy = a.py
+      if (three && s.maze) {
+        const st = stage.current
+        for (const e of s.effects || []) if (e.kind === 'ambush' && !e.met) { e.met = true; st.meet(e.creature.id, s.pos, s.maze.grid) }
+        if (!s.foeHere) st.leave()
+        const b = st.step(); vx -= Math.cos(a.angle) * b; vy -= Math.sin(a.angle) * b
+        const q = st.shake(), box = stageCv.current?.parentElement
+        if (box) { const go = q > 0 ? `translateY(${(Math.sin(t / 22) * q * 5).toFixed(1)}px)` : ''; if (box.style.transform !== go) box.style.transform = go }
+      }
 
       if (s.maze) {
         const ctx = canvasRef.current?.getContext('2d')
+        const t0 = performance.now()
         if (ctx) renderFrame(ctx, {
           grid: s.maze.grid, dq: s.maze.dq, stones: s.maze.stones, secret: s.maze.secret,
-          px: a.px, py: a.py, angle: a.angle,
+          px: vx, py: vy, angle: a.angle,
           playerRow: s.pos.row, playerCol: s.pos.col, facing: s.pos.facing,
           doorAhead: aheadDoor(s.maze.grid, s.pos),
           time: t, form: s.form, appearance: s.appearance, face: s.face, trinkets: s.trinkets, nest: s.nest, moving, effects: s.effects,
-          gateMet: s.gateMet,
+          gateMet: s.gateMet, three,
           lean: Math.max(-1, Math.min(1, da * 1.6)),
         })
+        const t1 = performance.now()
+        if (three) stage.current.draw({ dt: dt / 1000, ms: t, px: vx, py: vy, angle: a.angle, body: a.body, walked, turned, grid: s.maze.grid, stones: s.maze.stones, effects: s.effects, secret: s.maze.secret?.open && s.maze.dq?.[s.maze.secret.room] ? s.maze.secret.room : null })
+        if (window.__cost) window.__cost.push([t1 - t0, performance.now() - t1])
         const mctx = miniRef.current?.getContext('2d')
         if (mctx) renderMinimap(mctx, {
           grid: s.maze.grid, dq: s.maze.dq, seen: s.maze.seen, stones: s.maze.stones,
@@ -129,11 +197,11 @@ export default function GameView({
                   w: 'forward', s: 'backward', a: 'turnLeft', d: 'turnRight' }
     const h = e => {
       const act = map[e.key] || map[e.key.toLowerCase()]      // Caps Lock
-      if (act) { e.preventDefault(); onAction(act) }
+      if (act) { e.preventDefault(); go(act) }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [onAction, paused])
+  }, [go, paused])
 
   // ── Swipe / tap on the view ─────────────────────────────────────────────────
   const touch = useRef(null)
@@ -146,11 +214,11 @@ export default function GameView({
     const t = e.changedTouches[0]
     const dx = t.clientX - touch.current.x
     const dy = t.clientY - touch.current.y
-    if (Math.hypot(dx, dy) < 26) { onAction('forward'); return }   // a tap means "go"
-    if (Math.abs(dx) > Math.abs(dy)) onAction(dx > 0 ? 'turnRight' : 'turnLeft')
-    else onAction(dy > 0 ? 'backward' : 'forward')
+    if (Math.hypot(dx, dy) < 26) { go('forward'); return }   // a tap means "go"
+    if (Math.abs(dx) > Math.abs(dy)) go(dx > 0 ? 'turnRight' : 'turnLeft')
+    else go(dy > 0 ? 'backward' : 'forward')
     touch.current = null
-  }, [onAction, paused])
+  }, [go, paused])
 
   // The same with a mouse: a click walks on, a drag turns. Fingers are handled above.
   const mouse = useRef(null)
@@ -159,10 +227,10 @@ export default function GameView({
     const from = mouse.current; mouse.current = null
     if (paused || !from || e.pointerType !== 'mouse') return
     const dx = e.clientX - from.x, dy = e.clientY - from.y
-    if (Math.hypot(dx, dy) < 26) onAction('forward')
-    else if (Math.abs(dx) > Math.abs(dy)) onAction(dx > 0 ? 'turnRight' : 'turnLeft')
-    else onAction(dy > 0 ? 'backward' : 'forward')
-  }, [onAction, paused])
+    if (Math.hypot(dx, dy) < 26) go('forward')
+    else if (Math.abs(dx) > Math.abs(dy)) go(dx > 0 ? 'turnRight' : 'turnLeft')
+    else go(dy > 0 ? 'backward' : 'forward')
+  }, [go, paused])
 
   // ── Compass and side signposts ──────────────────────────────────────────────
   const guide = useMemo(
@@ -226,26 +294,44 @@ export default function GameView({
           style={{ display: 'block', width: '100%', height: size.h, touchAction: 'none' }}
         />
 
-        <button className="bh big" onClick={onExit} aria-label="Back to the castle" style={{
+        {look3d && <canvas ref={stageCv} style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: size.h, pointerEvents: 'none' }} />}
+        {battle && <div onPointerDown={e => { const r = e.currentTarget.getBoundingClientRect(); window.dispatchEvent(new CustomEvent('rune-tap', { detail: stageNow?.runeAt((e.clientX - r.left) * size.w / r.width, (e.clientY - r.top) * size.h / r.height) })) }} style={{ position: 'absolute', inset: 0, zIndex: 3, touchAction: 'none' }} />}
+        {battle && <div className="overview"><div id="sumslot" /></div>}
+        {look3d && !battle && (
+          <button className="bh big" onClick={() => stage.current?.cast()} aria-label="Cast a spell" style={{
+            position: 'absolute', bottom: 10, right: 10, zIndex: 2, minWidth: 48, minHeight: 48,
+            padding: '6px 13px', borderRadius: 14, border: `1.5px solid ${C.lineHi}`,
+            background: 'rgba(10,8,34,.85)', color: C.goldHi, fontFamily: serif,
+            fontSize: 14, fontWeight: 900, cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+          }}>Cast</button>
+        )}
+        {onSummon && !battle && (
+          <button className="bh big" onClick={onSummon} disabled={paused} style={{
+            position: 'absolute', top: 46, left: 8, zIndex: 2, padding: '7px 10px', borderRadius: 10, border: `1.5px solid ${C.lineHi}`,
+            background: 'rgba(10,8,34,.85)', color: C.dim, fontSize: 11, fontWeight: 900, cursor: 'pointer', WebkitTapHighlightColor: 'transparent',
+          }}>Meet a creature</button>
+        )}
+
+        {!battle && <button className="bh big" onClick={onExit} aria-label="Back to the castle" style={{
           position: 'absolute', top: 8, left: 8, zIndex: 2,
           padding: '7px 10px', borderRadius: 10, border: `1.5px solid ${C.lineHi}`,
           background: 'rgba(10,8,34,.85)', color: C.dim,
           fontSize: 11, fontWeight: 900, cursor: 'pointer',
           WebkitTapHighlightColor: 'transparent',
-        }}>🏰</button>
+        }}>{look3d ? 'Castle' : '🏰'}</button>}
 
         {/* Side signposts. The view shows the turnings either side of her now that
             the camera stands behind her; these put a name to them, and say
             which button goes there. */}
-        {side && <SideTab dir="left" cell={side.left} />}
-        {side && <SideTab dir="right" cell={side.right} />}
+        {!battle && side && <SideTab dir="left" cell={side.left} />}
+        {!battle && side && <SideTab dir="right" cell={side.right} />}
 
         {/* Minimap */}
-        <div className="big" style={{ position: 'absolute', top: 8, right: 8, borderRadius: 12, overflow: 'hidden', boxShadow: '0 3px 14px #000a' }}>
+        <div className="big" style={{ position: 'absolute', top: 8, right: 8, borderRadius: 12, overflow: 'hidden', visibility: battle ? 'hidden' : 'visible', boxShadow: '0 3px 14px #000a' }}>
           <canvas ref={miniRef} style={{ display: 'block', width: 108, height: 108 }} />
         </div>
 
-        {showCompass !== false && rel != null && (
+        {!battle && showCompass !== false && rel != null && (
           <div className="big" style={{
             position: 'absolute', top: 124, right: 8, width: 108,
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
@@ -266,7 +352,7 @@ export default function GameView({
         {/* Door prompt — operation and reward only. The numbers stay hidden
             until the puzzle opens, so there's nothing to pre-solve. Beside her
             rather than on top of her: she stands in the middle. */}
-        {(shelfAhead || bookAhead) && (
+        {!battle && (shelfAhead || bookAhead) && (
           <div className="pulseRing big" style={{
             position: 'absolute', bottom: 10, left: 10,
             background: 'rgba(8,6,28,.9)', border: `2px solid ${C.gold}`,
@@ -280,7 +366,7 @@ export default function GameView({
             </div>
           </div>
         )}
-        {aheadQ && (
+        {!battle && aheadQ && (
           <div className="pulseRing big" style={{
             position: 'absolute', bottom: 10, left: 10,
             background: 'rgba(8,6,28,.9)', border: `2px solid ${aheadQ.color}`,
@@ -297,7 +383,7 @@ export default function GameView({
         )}
       </div>
 
-      <div className="big pad"><Controls onAction={onAction} disabled={paused} /></div>
+      <div className="big pad" style={battle ? { maxWidth: 'none' } : null}>{battle || <Controls onAction={go} disabled={paused} />}</div>
     </div>
   )
 }

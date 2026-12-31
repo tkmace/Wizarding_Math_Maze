@@ -1,6 +1,7 @@
 import { blankSkill, SENSE, parseFactKey } from '../game/math.js'
 import { allSeen } from '../game/tips.js'
 import { blankAppearance, randomAppearance } from '../game/appearance.js'
+import { lookFromOld } from '../game/to3d.js'
 import { mapLegacySkin, formById, STARTER } from '../game/skins.js'
 
 // --- Local-first profile store ------------------------------------------------
@@ -181,6 +182,7 @@ export function listProfiles() {
       equippedSkin: p.equippedSkin || STARTER,
       appearance: p.appearance,
       nest: p.nest || null,
+      look3d: p.look3d || lookFromOld(p),
       lastPlayed: p.lastPlayed,
       mazesCleared: p.stats?.mazesCleared || 0,
     }))

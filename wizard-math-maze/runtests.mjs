@@ -32,6 +32,7 @@ const TESTS = [
   { name: 'migratetest', needs: 'pure' },
   { name: 'collecttest', needs: 'pure' },
   { name: 'shelftest', needs: 'pure' },
+  { name: 'to3dtest', needs: 'pure' },
 
   { name: 'looktest', needs: 'served' },
   { name: 'picktest', needs: 'served' },

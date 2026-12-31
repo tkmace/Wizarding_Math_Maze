@@ -2,6 +2,8 @@ import { sharp } from './fit.js'
 import { useEffect, useRef } from 'react'
 import { drawPortrait } from '../engine/portrait.js'
 import { lookFor } from '../game/wizards.js'
+import { can3d } from '../engine/photo.js'
+import Photo from './Photo.jsx'
 import { wornTrinkets, framingFor } from '../game/trinkets.js'
 
 /**
@@ -24,7 +26,10 @@ import { wornTrinkets, framingFor } from '../game/trinkets.js'
  * ground, so the camera steps back for it rather than slicing it off at the
  * rim. See `framingFor` in game/trinkets.js.
  */
-export default function Portrait({ profile, form, size = 200, animate = true, rFrac, cyFrac, style }) {
+export default function Portrait({ flat, ...p }) {
+  return can3d && !flat && p.profile?.look3d ? <Photo look={p.profile.look3d} size={p.size || 200} label={p.profile.name} style={p.style} /> : <Flat {...p} />
+}
+function Flat({ profile, form, size = 200, animate = true, rFrac, cyFrac, style }) {
   const ref = useRef(null)
   // A plain string, so swapping a trinket redraws without the effect depending
   // on an array identity that changes on every render.

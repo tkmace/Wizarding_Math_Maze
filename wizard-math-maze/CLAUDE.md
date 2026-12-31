@@ -82,6 +82,37 @@ until it has one. The head is kept on its own canvas and repainted six times a
 second (`drawHeadBehind`), because the maze is already casting a ray per column;
 only the three curios that never stop moving are drawn every frame.
 
+## The 3D castle
+
+Since December 31, 2026 the castle, the wizard, the creatures and the end of a
+maze are drawn in 3D. The walls and doors are still the canvas raycaster in
+`src/engine/renderer.js`, with a see-through 3D layer over them.
+
+```
+public/3d/       the 3D parts as plain scripts (THREE, LIFE, WIZ, AVATAR, CURIOS,
+                 BEAST, TOWER, MAGIC). They come from the arcade's repo, mace-games,
+                 so change them there and copy them over
+public/builder/  My wizard, a page of its own in a frame. It gets the look, points,
+                 runes and things by postMessage and hands them back
+src/engine/      castle3d.js (the hall), stage3d.js (her in the maze), gifts.js, photo.js
+src/ui/          Gate (the way in), Castle, Battle, Win3d, Moved
+src/game/to3d.js how a child's record moves over
+```
+
+- **`to3d()` runs over real children's records.** It only adds: `look3d`,
+  `bought3d`, `away3d`. `mirror()` keeps `trinkets` and `wearing` in step, because
+  the map, the cloak and the Daily read those, and because the flat castle must
+  still open every record. `to3dtest.mjs` turns 4,000 made-up wizards over.
+- **A device without WebGL 2 gets the flat castle**, the old screens, untouched.
+  So does one with `wmm.flat` in its localStorage. The browser harnesses walk
+  that one: `testenv.mjs` sets the flag.
+- What a child owns is hers whatever her points, though its shelf may open later
+  for others. Points open things, runes buy them, and nothing makes the maths
+  easier.
+- Inside My wizard one tap puts a thing on and the next takes it off.
+- `VITE_TRY=1` builds the private copy that Tom tries things in: no passcodes,
+  no cloud, three made-up wizards.
+
 ## Tests
 
 Playwright harnesses that drive the real built app. No unit tests, no mocks —

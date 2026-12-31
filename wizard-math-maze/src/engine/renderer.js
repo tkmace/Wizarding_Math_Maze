@@ -177,20 +177,20 @@ export function renderFrame(ctx, scene) {
   // squares further off. Splitting the stones either side of the exit's own
   // depth costs one extra pass and puts them in the right order.
   const exitZ = exitDepth(s, W, H, horizonY, fov)
-  drawStones(ctx, s, W, H, horizonY, zbuf, fov, exitZ, Infinity)
+  if (!s.three) drawStones(ctx, s, W, H, horizonY, zbuf, fov, exitZ, Infinity)
   drawExitGlow(ctx, s, W, H, horizonY, zbuf, s.gateMet !== false, fov)
-  drawStones(ctx, s, W, H, horizonY, zbuf, fov, 0, exitZ)
-  drawSpellbook(ctx, s, W, H, horizonY, zbuf, fov)
+  if (!s.three) drawStones(ctx, s, W, H, horizonY, zbuf, fov, 0, exitZ)
+  if (!s.three) drawSpellbook(ctx, s, W, H, horizonY, zbuf, fov)      // in 3D it is a real book: see stage3d.js
   drawSinking(ctx, s, W, H, horizonY, fov)
 
   // ── The ambush ──────────────────────────────────────────────────────────────
   // Something leaping into the corridor, a beat before the pop-up takes over.
   const amb = s.effects?.find(e => e.kind === 'ambush')
-  if (amb) drawAmbush(ctx, W, H, horizonY, amb, time)
+  if (amb && !s.three) drawAmbush(ctx, W, H, horizonY, amb, time)
 
   // ── Foreground ──────────────────────────────────────────────────────────────
   drawVignette(ctx, W, H)
-  drawPlayerWizard(ctx, W, H, s, time)
+  if (!s.three) drawPlayerWizard(ctx, W, H, s, time)     // in 3D she is on her own canvas: see stage3d.js
 }
 
 // ─── Ceiling & floor ──────────────────────────────────────────────────────────
@@ -418,7 +418,8 @@ function drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces) {
   const fog = PAL.fog.split(',').map(Number)
   for (const f of faces.values()) {
     if (!f.piece.startsWith('portrait')) continue
-    const { creature, u, v, ru, rv } = sitterEyes(f.piece, s.aspect)
+    const { creature, deep, u: us, v: vs, ru: rus, rv: rvs, eyes } = sitterEyes(f.piece, s.aspect)
+    const u = eyes ? eyes.map(e => e.u) : us
     const way = f.flip ? -1 : 1
     const spot = across => project(s, W, H, horizonY,
       f.x + (f.vertical ? 0 : (across - 0.5) * way), f.y + (f.vertical ? (across - 0.5) * way : 0), fov)
@@ -432,6 +433,7 @@ function drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces) {
     const lids = eyelids(hash(f.a, f.b, f.vertical ? 1 : 2), u.length, s.time, out < 0.75 && Math.abs(along) < 0.3 && facing > 0.96)
 
     u.forEach((at, i) => {
+      const v = eyes ? eyes[i].v : vs, ru = eyes ? eyes[i].ru : rus, rv = eyes ? eyes[i].rv : rvs
       const p = spot(at), l = spot(at - ru), r = spot(at + ru)
       if (!p || !l || !r) return
       const rx = (r.x - l.x) / 2, ry = rv * p.size
@@ -442,7 +444,7 @@ function drawGazes(ctx, s, W, H, horizonY, zbuf, fov, faces) {
       const ink = hex => `rgb(${[1, 3, 5].map((k, c) => Math.round(fog[c] + (parseInt(hex.slice(k, k + 2), 16) - fog[c]) * light)).join()})`
       const y = horizonY - p.size * EYE + p.size * v
       ctx.save()
-      if (clipColumns(ctx, cols, y - ry * 1.5, y + ry * 1.5)) drawEye(ctx, (l.x + r.x) / 2, y, rx, ry, gx, gy, lids[i], creature.body, ink)
+      if (clipColumns(ctx, cols, y - ry * 1.5, y + ry * 1.5)) drawEye(ctx, (l.x + r.x) / 2, y, rx, ry, gx, gy, lids[i], deep ? deep.lid : creature.body, ink, deep?.glow)
       ctx.restore()
     })
   }

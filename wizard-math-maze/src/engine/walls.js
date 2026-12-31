@@ -227,10 +227,16 @@ function glow(ctx, x, y, r, col, alpha) {
 /** The sitter: how tall, and where its feet are, in fractions of a section. */
 const SITTER = { h: 0.54 * 0.86, foot: 0.2 + 0.54 * 1.02 }
 
+/** The same sitters as 3D figures, once stage3d.js has painted them: { img, eyes: [{ x, y, r }], glow, lid }, places in fractions of the canvas in the frame. */
+export const SITTERS = {}
+const FRAME = { x: 0.255 + 0.042, y: 0.2 + 0.042, w: 0.49 - 0.084, h: 0.54 - 0.084 }
+
 /** Which creature a portrait is of, and its eyes as places on the section. */
 export function sitterEyes(piece, aspect = 1) {
   const creature = CREATURES[+piece.slice(-1) % CREATURES.length], e = eyesOf(creature)
   const { sx, sy } = squeeze(Math.round(aspect * 10) / 10)
+  const deep = SITTERS[creature.id]
+  if (deep) return { creature, deep, eyes: deep.eyes.map(q => ({ u: 0.5 + (FRAME.x + q.x * FRAME.w - 0.5) * sx, v: MIDDLE + (FRAME.y + q.y * FRAME.h - MIDDLE) * sy, ru: q.r * FRAME.w * sx, rv: q.r * FRAME.w * sy })) }
   const v = SITTER.foot - SITTER.h * e.y
   return {
     creature, v: MIDDLE + (v - MIDDLE) * sy, ru: SITTER.h * e.r * sx, rv: SITTER.h * e.r * 1.06 * sy,
@@ -261,9 +267,18 @@ export function eyelids(seed, eyes, time, met) {
  * @param shut   0..1
  * @param ink    turns a colour into that colour at this distance
  */
-export function drawEye(ctx, x, y, rx, ry, gx, gy, shut, body, ink) {
+export function drawEye(ctx, x, y, rx, ry, gx, gy, shut, body, ink, glow) {
+  if (glow) {
+    // The 3D sitters have eyes that shine: a bright ring round a slit, under a heavy lid.
+    const px = x + gx * rx * 0.2, py = y + gy * ry * 0.12, g = ctx.createRadialGradient(px, py, 0, px, py, Math.max(rx, ry))
+    g.addColorStop(0, ink('#fff6d8')); g.addColorStop(0.45, ink(glow)); g.addColorStop(1, ink('#1a1020'))
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, TAU); ctx.fill()
+    ctx.fillStyle = ink('#08040c'); ctx.beginPath(); ctx.ellipse(px, py, rx * 0.2, ry * 0.6, 0, 0, TAU); ctx.fill()
+    if (ry > 3) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(x - rx * 0.32, y - ry * 0.34, rx * 0.15, ry * 0.15, 0, 0, TAU); ctx.fill() }
+    shut = Math.max(0.2, shut)
+  }
   const dot = (dx, dy, r) => { ctx.beginPath(); ctx.ellipse(x + dx * rx, y + dy * ry, rx * r, ry * r, 0, 0, TAU); ctx.fill() }
-  if (shut < 0.97) {
+  if (shut < 0.97 && !glow) {
     const px = gx * 0.36, py = 0.06 + gy * 0.3
     ctx.fillStyle = ink('#1a0e08'); dot(px, py, 0.55)
     ctx.fillStyle = ink('#ffffff'); dot(px - 0.18, py - 0.22, 0.19)
@@ -474,7 +489,12 @@ const PIECES = {
     ctx.fillStyle = ramp(ctx, 0, y, 0, y + H, '#3f5b6e', '#6d6a62', '#2d2436')
     ctx.fillRect(x, y, W, H)
     glow(ctx, x + W * 0.36, y + H * 0.3, W * 0.6, '255,240,200', 0.35)
-    drawCreature(ctx, { x: S / 2, y: S * SITTER.foot, h: S * SITTER.h, creature: CREATURES[sitter % CREATURES.length], t: 0, blank: true })
+    const deep = SITTERS[CREATURES[sitter % CREATURES.length].id]
+    if (deep) {
+      ctx.fillStyle = ramp(ctx, 0, y, 0, y + H, '#1d2a38', '#3a3344', '#15101c'); ctx.fillRect(x, y, W, H)
+      glow(ctx, x + W * 0.5, y + H * 0.42, W * 0.62, '190,170,220', 0.32)
+      ctx.drawImage(deep.img, S * FRAME.x, S * FRAME.y, S * FRAME.w, S * FRAME.h)
+    } else drawCreature(ctx, { x: S / 2, y: S * SITTER.foot, h: S * SITTER.h, creature: CREATURES[sitter % CREATURES.length], t: 0, blank: true })
     ctx.fillStyle = ramp(ctx, x, y, x + W, y + H, 'rgba(255,255,255,0.16)', 'rgba(255,255,255,0)', 'rgba(20,8,0,0.3)')
     ctx.fillRect(x, y, W, H)
     ctx.restore()

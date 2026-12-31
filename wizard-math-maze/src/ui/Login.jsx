@@ -13,7 +13,7 @@ import { C, sans, serif, btn, panel, label } from './theme.js'
  * able to get into the game by tapping her own wizard and typing four digits —
  * no name to spell, no email anywhere.
  */
-export default function Login({ onEnter }) {
+export default function Login({ onEnter, tapped }) {
   const [profiles, setProfiles] = useState(() => listProfiles())
   const [mode, setMode] = useState(() => listProfiles().length ? 'pick' : 'new')
   const [target, setTarget] = useState(null)
@@ -32,6 +32,9 @@ export default function Login({ onEnter }) {
   useEffect(() => { if (mode === 'passcode') setTimeout(() => codeRef.current?.focus(), 120) }, [mode])
 
   const pick = p => { setTarget(p); setCode(''); setErr(''); setMode('passcode') }
+
+  // a tap on her wizard in the 3D hall is the same as a tap on her card
+  useEffect(() => { const p = tapped && profiles.find(q => q.name === tapped.name); if (p) pick(p) }, [tapped])     // eslint-disable-line react-hooks/exhaustive-deps
 
   const unlock = async () => {
     const res = loadProfile(target.name, code)

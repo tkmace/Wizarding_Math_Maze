@@ -29,21 +29,42 @@ import SkinChoice from './ui/SkinChoice.jsx'
 import LookPicker from './ui/LookPicker.jsx'
 import NestPicker from './ui/NestPicker.jsx'
 import Encounter from './ui/Encounter.jsx'
+import Win3d from './ui/Win3d.jsx'
+import Battle from './ui/Battle.jsx'
+import { stageNow } from './engine/stage3d.js'
+import { FACES, pieceAt, wingAt } from './engine/walls.js'
+import { CREATURES } from './engine/creatureSprite.js'
 import Attunement from './ui/Attunement.jsx'
 import PracticePicker from './ui/PracticePicker.jsx'
 import TuningOffer from './ui/TuningOffer.jsx'
 import WizardPicker from './ui/WizardPicker.jsx'
 import { wizardById } from './game/wizards.js'
 import Coach from './ui/Coach.jsx'
+import { TryBuilder } from './ui/Try.jsx'
+import Castle from './ui/Castle.jsx'
+import { lastPlayer, newPlayer, players, samplePlayer, SAMPLES, savePlayer } from './store/players.js'
+import { can3d } from './engine/photo.js'
+import { mirror, oldFromLook, to3d } from './game/to3d.js'
+import Gate from './ui/Gate.jsx'
+import Moved from './ui/Moved.jsx'
 
+// TRY is the private copy: no passcodes and no cloud, and buttons for trying things out.
+const TRY = import.meta.env.VITE_TRY === '1'
+// The 3D castle, wherever it can be drawn. A device without 3D keeps the flat one, with everything she has.
+const D3 = TRY || can3d
+const keep = p => TRY ? savePlayer(p) : saveProfile(p)
+const CAST_MS = D3 ? 520 : 0   // her spell crosses to the door before the door gives way
 const DISSOLVE_MS = 620
 const SINK_MS = 1300         // a bookcase going down into the floor
 const AMBUSH_MS = 760       // the creature lands in the corridor before the pop-up
 const blankRun = () => ({ points: 0, doors: 0, answered: 0, correct: 0, fast: 0, startedAt: Date.now() })
 
 export default function App() {
-  const [profile, setProfile] = useState(null)
-  const [screen, setScreen] = useState('login')
+  const [profile, setProfile] = useState(() => TRY ? lastPlayer() : null)
+  const [screen, setScreen] = useState(TRY ? 'hub' : 'login')
+  const look3d = D3 ? profile?.look3d : null
+  const [building, setBuilding] = useState(false)
+  const arrived = useRef(false), [door, setDoor] = useState(0)     // the hall asks who is playing only once a visit
   const [welcome, setWelcome] = useState(null)   // the returning-wizard card, if she is one
   // The recovery card the castle is showing right now, if any. There is no
   // prompt and no nudge: this only ever opens because somebody pressed the
@@ -128,6 +149,7 @@ export default function App() {
 
   const perks = useMemo(() => activePerks(profile), [profile])
   const pending = useMemo(() => (profile ? pendingRanks(profile) : []), [profile])
+  if (TRY) window.__try = { ...window.__try, maze, pos, doorQ, encounter, screen }     // for the pictures that test this copy
   const gateMet = !maze || run.points >= (maze.pointsRequired || 0)
 
   // --- Persistence -----------------------------------------------------------
@@ -135,9 +157,10 @@ export default function App() {
   // loses points she just earned. The cloud copy is NOT written here — that
   // would be one request per correct answer. See `syncUp`.
   const commit = useCallback(next => {
-    setProfile(next)
-    saveProfile(next)
-    return next
+    const now = D3 ? mirror(next) : next
+    setProfile(now)
+    keep(now)
+    return now
   }, [])
 
   const profileRef = useRef(null)
@@ -173,7 +196,7 @@ export default function App() {
       ? { ...ready, totalPoints: (p.totalPoints || 0) + gift.points, awayGiftAt: gift.at }
       : ready
     setWelcome(gift)
-    commit(next)
+    commit(D3 ? to3d(next) : next)
     setOps(new Set(next.settings?.ops?.length ? next.settings.ops : ['addition']))
     setDiff(next.settings?.diff || SENSE)
     setScreen('hub')
@@ -205,12 +228,13 @@ export default function App() {
   // the moment she's back in the castle rather than interrupting a maze.
   useEffect(() => {
     if (screen !== 'hub') return
+    if (TRY) return
     // Who she is comes first. A nest is a team you join and the Attunement is
     // something done to you; this is the one that is simply hers, so it is not
     // third in a queue behind the other two.
-    if (profile && !profile.wizard) { setScreen('wizard'); return }
+    if (profile && !profile.wizard) { if (D3) setBuilding(true); else setScreen('wizard'); return }
     if (profile && !hasNest(profile)) { setScreen('nest'); return }
-    if (pending.length) setScreen('pick')
+    if (pending.length && !D3) setScreen('pick')
   }, [screen, pending.length, profile])
 
   // --- Start a maze ----------------------------------------------------------
@@ -387,8 +411,13 @@ export default function App() {
     steps.current += 1
     const enc = creaturesOn(profile) && k !== maze.secret?.shelf && k !== maze.secret?.room
       ? encounterAt(encState.current, steps.current, k) : null
-    if (enc) {
-      encHere.current = { cell: cellKey(nr, nc), enc, back: cameFrom.current }
+    if (enc) arrive(enc, cellKey(nr, nc))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doorQ, encounter, maze, profile, commit, say, teach, meet, ops, effects])
+
+  /** Something turns up on her square. */
+  const arrive = (enc, cell) => {
+      encHere.current = { cell, enc, back: cameFrom.current }
       // Show it arriving before the pop-up covers the maze, so the interruption
       // has a visible cause. Movement is already blocked by encPending.
       encPending.current = true
@@ -406,10 +435,29 @@ export default function App() {
         if (!seenTip(profileRef.current, 'encounter')) teach('encounter')
         else if (enc.kind === 'duel' && duelIsTimed(meet.diff, meet.profile, ops)) teach('duelTimer')
         setEffects(e => e.filter(x => x.start !== start))
-      }, AMBUSH_MS)
+      }, look3d ? AMBUSH_MS + 240 : AMBUSH_MS)
+  }
+  // In the private copy a button calls the creatures up one after another, so that each can be tried.
+  const turnTo = useRef(0)
+  const summon = (id, kind) => {
+    if (doorQ || encounter || encPending.current || !maze) return
+    const n = turnTo.current++, creature = CREATURES.find(c => c.id === id) || CREATURES[[0, 2, 3, 1][n % 4]]
+    // she faces down a corridor for it, so that there is room for both
+    const free = f => { const [dr, dc] = FACING_DELTA[f], c = maze.grid[pos.row + dr]?.[pos.col + dc]; return c !== undefined && c !== WALL && c !== DOOR && c !== END }, way = [0, 1, 3, 2].map(k => (pos.facing + k) % 4).find(free)
+    if (way !== undefined && way !== pos.facing) setPos(p => ({ ...p, facing: way }))
+    arrive({ kind: kind || (n % 2 ? 'runes' : 'duel'), creature }, cellKey(pos.row, pos.col))
+  }
+  if (TRY) {
+    window.__try.wear = l => commit({ ...profile, look3d: { ...profile.look3d, ...l } }); window.__try.give = o => commit({ ...profile, ...o }); window.__try.play = playNow; window.__try.summon = summon; window.__stage = () => stageNow
+    // Puts her in front of a picture on a wall, or of the book behind the secret bookcase, for the pictures that test this copy.
+    window.__try.win = (total, up, runes, won = 64) => { setProfile(p => ({ ...p, totalPoints: total, stones: runes })); setRun(r => ({ ...r, points: won, answered: 14, correct: 13, doors: 9 })); setNewRank(up ?? null); setScreen('win') }
+    window.__try.look = what => {
+      const g = maze.grid
+      if (what === 'secret') { if (!maze.secret) return false; const m = openSecret(maze), [r, c] = maze.secret.shelf.split(',').map(Number), [a, b] = maze.secret.room.split(',').map(Number); setMaze(m); setPos({ row: r * 2 - a, col: c * 2 - b, facing: a > r ? 1 : a < r ? 3 : b > c ? 0 : 2 }); return true }
+      for (let r = 1; r < g.length - 1; r++) for (let c = 1; c < g[0].length - 1; c++) if (g[r][c] === PATH) for (let f = 0; f < 4; f++) { const [dr, dc] = FACES[f]; if (g[r + dr][c + dc] === WALL && pieceAt(wingAt(g, r, c), r, c, f) === what) { setPos({ row: r, col: c, facing: [3, 1, 2, 0][f] }); return true } }
+      return false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doorQ, encounter, maze, profile, commit, say, teach, meet, ops, effects])
+  }
 
   // The movement pad repeats on hold, so it must not capture `act` from the
   // render where the hold began — the maze can change underneath it.
@@ -434,7 +482,7 @@ export default function App() {
           + Math.min(30 * 60 * 1000, Date.now() - runRef.current.startedAt),
       }
       const next = { ...prev, stats, warm: Math.max(0, (prev.warm || 0) - 1) }
-      saveProfile(next)
+      keep(next)
       if (syncEnabled()) cloudPush(next)
       return next
     })
@@ -468,7 +516,7 @@ export default function App() {
       },
     })
     sfx.right()
-    sfx.door()
+    setTimeout(sfx.door, CAST_MS)
     if (after > before) { setNewRank(after); sfx.rankUp() }
 
     setRun(r => ({
@@ -485,7 +533,7 @@ export default function App() {
     say(`+${earned}${rec.fast ? ' ⚡QUICK!' : ''}`)
 
     // Let the door dissolve on screen before the grid actually opens up.
-    const start = performance.now()
+    const start = performance.now() + CAST_MS
     setEffects(e => [...e, { kind: 'dissolve', mapX: cell.col, mapY: cell.row, start, dur: DISSOLVE_MS }])
     setTimeout(() => {
       setMaze(m => {
@@ -499,7 +547,7 @@ export default function App() {
       })
       setPos(p => ({ ...p, row: cell.row, col: cell.col }))
       setEffects(e => e.filter(x => x.start !== start))
-    }, DISSOLVE_MS)
+    }, DISSOLVE_MS + CAST_MS)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doorQ, doorCell, profile, perks, commit, say])
 
@@ -527,7 +575,7 @@ export default function App() {
         plays: rec.plays,
         stats: { ...prev.stats, wrong: (prev.stats?.wrong || 0) + 1 },
       }
-      saveProfile(next)
+      keep(next)
       return next
     })
     setRun(r => ({ ...r, answered: r.answered + 1 }))
@@ -780,6 +828,24 @@ export default function App() {
    */
   const go = useCallback(s => { sfx.page(); setScreen(s) }, [])
 
+  const toggleSound = useCallback(() => {
+    const on = profile.settings?.sound === false
+    commit({ ...profile, settings: { ...profile.settings, sound: on } })
+    if (on) {
+      // A tap on this button IS a user gesture, so it is also the best
+      // chance in the app to unlock audio that never woke up. Try.
+      sfx.wakeSound()
+      sfx.soundEnabled(true)
+      setTimeout(() => { setAudioReady(sfx.soundReady()); sfx.rune() }, 80)
+    }
+  }, [profile, commit])
+
+  /** Back from the builder. A wizard who is new also gets the nearest flat one, and goes on to her nest. */
+  const built = (look, purse) => {
+    commit({ ...profile, ...(look ? { ...purse, look3d: look } : {}), ...(profile.wizard ? {} : oldFromLook(look || profile.look3d)) })
+    setBuilding(false)
+  }
+
   // --- Shell -----------------------------------------------------------------
   const form = profile ? formById(profile.equippedSkin || STARTER) : null
   const doorsLeft = maze ? Object.values(maze.dq).filter(q => !q.secret).length : 0
@@ -848,7 +914,7 @@ export default function App() {
       )}
 
 
-      {screen === 'login' && <Login onEnter={enter} />}
+      {screen === 'login' && (D3 ? <Gate onEnter={enter} /> : <Login onEnter={enter} />)}
 
       {screen === 'pick' && profile && pending.length > 0 && (
         <SkinChoice
@@ -858,7 +924,30 @@ export default function App() {
         />
       )}
 
-      {screen === 'hub' && profile && !pending.length && (
+      {screen === 'hub' && profile && look3d && (
+        <Castle
+          key={profile.name + (profile.id || '') + door} profile={profile} everyone={TRY ? players() : []} ops={ops} diff={diff} asleep={building} audioReady={audioReady}
+          start={arrived.current || !TRY ? pending.length ? 'powers' : 'hall' : players().length > 1 ? 'gate' : 'hall'}
+          onSave={commit}
+          onEnter={id => { arrived.current = true; const p = players().find(q => q.id === id); sfx.page(); if (p.id === profile.id) { setDoor(door + 1) } enter(p) }}
+          onNew={name => { arrived.current = true; enter(newPlayer(name)); setBuilding(true) }}
+          onSample={TRY ? { names: SAMPLES.map(s => s.name), go: i => { arrived.current = true; sfx.page(); enter(samplePlayer(i)) } } : null}
+          onSwitch={TRY ? null : () => { syncUp(); sfx.page(); setProfile(null); setScreen('login') }}
+          onStart={() => { arrived.current = true; startGame() }} onLook={() => { arrived.current = true; sfx.page(); setBuilding(true) }}
+          onReport={() => go('report')} onDaily={worn(profile, 'daily') ? () => go('daily') : null}
+          onWords={TRY ? null : openWords}
+          onAttune={() => { arrived.current = true; setAttuneOps(null); setAskedOps(false); go('attune') }}
+          onToggleOp={toggleOp} onSetDiff={setDiff}
+          onToggleCreatures={() => commit({ ...profile, settings: { ...profile.settings, creatures: !creaturesOn(profile) } })}
+          onToggleSound={toggleSound}
+        />
+      )}
+      {screen === 'hub' && profile?.moved3d && look3d && !welcome && !building && !profile.seen?.moved3d && (
+        <Moved profile={profile}
+          onSeen={() => { sfx.page(); commit({ ...profile, seen: { ...profile.seen, moved3d: true } }) }}
+          onChange={() => { sfx.page(); commit({ ...profile, seen: { ...profile.seen, moved3d: true } }); setBuilding(true) }} />
+      )}
+      {screen === 'hub' && profile && !D3 && !pending.length && (
         <Hub
           profile={profile} ops={ops} diff={diff} pendingPicks={pending.length}
           onToggleOp={toggleOp} onSetDiff={setDiff}
@@ -866,17 +955,7 @@ export default function App() {
           onWardrobe={() => { go('wardrobe'); teach('wardrobe') }}
           onShop={() => { shopFrom.current = 'hub'; go('shop') }}
           onReport={() => go('report')}
-          onToggleSound={() => {
-            const on = profile.settings?.sound === false
-            commit({ ...profile, settings: { ...profile.settings, sound: on } })
-            if (on) {
-              // A tap on this button IS a user gesture, so it is also the best
-              // chance in the app to unlock audio that never woke up. Try.
-              sfx.wakeSound()
-              sfx.soundEnabled(true)
-              setTimeout(() => { setAudioReady(sfx.soundReady()); sfx.rune() }, 80)
-            }
-          }}
+          onToggleSound={toggleSound}
           onToggleCreatures={() => commit({ ...profile, settings: { ...profile.settings, creatures: !creaturesOn(profile) } })}
           audioReady={audioReady}
           onLook={() => go('look')}
@@ -894,13 +973,21 @@ export default function App() {
           runPoints={run.points} total={profile.totalPoints} stones={profile.stones || 0}
           doorsLeft={doorsLeft} effects={effects} gateMet={gateMet}
           showCompass={profile.settings?.showCompass}
-          paused={!!doorQ || !!encounter}
-          onAction={onAction}
+          paused={!!doorQ || !!encounter || building}
+          onAction={onAction} look3d={look3d} onSummon={TRY ? () => summon() : null}
+          foeHere={!!encounter || encPending.current || !!(encState.current?.hold && steps.current < encState.current.hold.until)}
+          battle={look3d && encounter && <Battle
+            kind={encounter.kind} creature={encounter.creature}
+            ops={ops} diff={meet.diff} profile={meet.profile} onDone={endEncounter} />}
           onExit={() => go('hub')}
         />
       )}
 
-      {screen === 'win' && profile && (
+      {screen === 'win' && profile && look3d && (
+        <Win3d profile={profile} run={run} newRank={newRank} look={look3d}
+          owed={pending.length} onAgain={startGame} onCastle={() => go('hub')} />
+      )}
+      {screen === 'win' && profile && !look3d && (
         <WinScreen
           profile={profile} run={run} newRank={newRank} form={form}
           onAgain={pending.length ? () => setScreen('pick') : startGame}
@@ -974,7 +1061,7 @@ export default function App() {
         />
       )}
 
-      {encounter && profile && (
+      {encounter && profile && !look3d && (
         <Encounter
           kind={encounter.kind} creature={encounter.creature}
           ops={ops} diff={meet.diff} profile={meet.profile} form={form}
@@ -999,6 +1086,7 @@ export default function App() {
         />
       )}
 
+      {building && <TryBuilder look={look3d} profile={profile} onDone={built} />}
       {flare > 0 && <div key={flare} className="flare" />}
       {tip && <Coach id={tip} onClose={learned} />}
 

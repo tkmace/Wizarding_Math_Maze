@@ -127,6 +127,9 @@ export function mergeProfiles(local, remote) {
     // lose one. Where both devices picked at the SAME rank, the busier copy wins.
     chosen: { ...(other.chosen || {}), ...(base.chosen || {}) },
     bought: [...new Set([...(local.bought || []), ...(remote.bought || [])])],
+    // The same goes for the curios. The 3D look comes from the busier copy, unless that one is from before there was one.
+    trinkets: [...new Set([...(local.trinkets || []), ...(remote.trinkets || [])])],
+    ...(local.look3d || remote.look3d ? { look3d: base.look3d || other.look3d, moved3d: base.moved3d || other.moved3d, away3d: base.away3d || other.away3d || [], bought3d: [...new Set([...(local.bought3d || []), ...(remote.bought3d || [])])] } : {}),
     totalPoints: Math.max(local.totalPoints || 0, remote.totalPoints || 0),
     stones: Math.max(local.stones || 0, remote.stones || 0),
     plays: Math.max(local.plays || 0, remote.plays || 0),

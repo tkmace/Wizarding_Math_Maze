@@ -2,6 +2,8 @@ import { sharp } from './fit.js'
 import { useEffect, useRef } from 'react'
 import { drawWizard } from '../engine/wizardSprite.js'
 import { lookFor } from '../game/wizards.js'
+import { can3d } from '../engine/photo.js'
+import Photo from './Photo.jsx'
 import { wornTrinkets } from '../game/trinkets.js'
 
 /**
@@ -13,7 +15,10 @@ import { wornTrinkets } from '../game/trinkets.js'
  * engine/portrait.js); without one it falls back to the older modular face, so
  * a screen that only has a robe to show still draws somebody.
  */
-export default function WizardPreview({ profile, form, appearance, size = 140, view = 'front', animate = true, greyscale = false, style }) {
+export default function WizardPreview(p) {
+  return can3d && p.profile?.look3d ? <Photo look={p.profile.look3d} size={p.size || 140} label={p.profile.name} style={p.style} /> : <Flat {...p} />
+}
+function Flat({ profile, form, appearance, size = 140, view = 'front', animate = true, greyscale = false, style }) {
   const ref = useRef(null)
   const app = appearance ?? profile?.appearance
   const wizId = profile?.wizard

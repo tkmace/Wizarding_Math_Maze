@@ -55,11 +55,18 @@ function findChrome() {
   return null                       // let Playwright pick its own
 }
 
-export function launch(extra = {}) {
+export async function launch(extra = {}) {
   const executablePath = findChrome()
-  return chromium.launch({
+  const b = await chromium.launch({
     args: ['--no-sandbox', '--disable-dev-shm-usage'],
     ...(executablePath ? { executablePath } : {}),
     ...extra,
   })
+  // These harnesses walk the flat castle, the one a device without 3D gets.
+  // The 3D castle is the same rules behind other screens.
+  const flat = c => c.addInitScript(() => { try { localStorage.setItem('wmm.flat', '1') } catch { /* no storage */ } })
+  const page = b.newPage.bind(b), context = b.newContext.bind(b)
+  b.newContext = async o => { const c = await context(o); await flat(c); return c }
+  b.newPage = async o => { const p = await page(o); await flat(p); return p }
+  return b
 }
